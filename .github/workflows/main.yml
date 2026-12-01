@@ -280,12 +280,26 @@ jobs:
               private TextToSpeech tts;
               private boolean ttsReady = false, english = false, busy = false, listening = false;
               private JSONArray history = new JSONArray();
+              private android.content.SharedPreferences prefs;
+              private String assistantName = "JACK";
+              private String moodGroup = "Assistant Mood";
+              private String moodStyle = "Smart";
+              private boolean premiumActive = false;
+              private String licenseId = "";
+              private static final String LICENSE_PUBLIC_KEY =
+                  "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA3BCVJQdWZgNGIV/jn0sz/vOMjKLp2dmnhPiYKER40IUnEjDN8bwiw9SNvX0IR7GsfdJpXwtbjzmd/DNVLoQieAAAfKj9oVS3oHXIxQIzdLt3o8VYS+8PDMoNrn8Yj2gXOH6svLNQwcLPCUwviKPT1sgt+xjKqYXNAC8ZO+A/V6aQkuwZ98yABSiAtjg2EPuGQgDdDQmr+T86NKgt+EvfU4AVYAIFBevxMEdQ4uW+0zptqt6Hz6HYA+3lg2IsWfjsuiOxBYSlWW464BlnT4SlaLNKO0tu4osB8wzhHBwL82B261e4Pa7blF6XmOYQAzEisml3PyvsCWZXjV8zMwr6pQIDAQAB";
           
               @Override public void onCreate(Bundle state) {
                   super.onCreate(state);
                   getWindow().setStatusBarColor(BG);
                   getWindow().setNavigationBarColor(Color.BLACK);
                   getWindow().getDecorView().setSystemUiVisibility(0);
+                  prefs = getSharedPreferences("jack_ai_settings", MODE_PRIVATE);
+                  assistantName = prefs.getString("assistant_name", "JACK");
+                  moodGroup = prefs.getString("mood_group", "Assistant Mood");
+                  moodStyle = prefs.getString("mood_style", "Smart");
+                  premiumActive = prefs.getBoolean("premium_active", false);
+                  licenseId = prefs.getString("license_id", "");
                   tts = new TextToSpeech(this, status -> {
                       if (status == TextToSpeech.SUCCESS) {
                           ttsReady = true;
@@ -402,7 +416,7 @@ jobs:
                   LinearLayout greeting = column();
                   greeting.setPadding(dp(4), dp(12), dp(4), dp(14));
                   greeting.addView(text("WELCOME BACK", 10, Color.rgb(195,145,235), true));
-                  greeting.addView(text("Your AI.\nYour JACK.", 29, Color.WHITE, true));
+                  greeting.addView(text("Your AI.\nYour " + assistantName + ".", 29, Color.WHITE, true));
                   page.addView(greeting);
           
                   LinearLayout hero = new LinearLayout(this);
@@ -488,7 +502,7 @@ jobs:
                   back.setGravity(Gravity.CENTER);
                   titleRow.addView(back, new LinearLayout.LayoutParams(dp(42),dp(45)));
                   back.setOnClickListener(v -> showHome());
-                  titleRow.addView(text("Chat Bot", 19, Color.WHITE, true), new LinearLayout.LayoutParams(0,-2,1));
+                  titleRow.addView(text(assistantName + " Chat", 19, Color.WHITE, true), new LinearLayout.LayoutParams(0,-2,1));
                   TextView menu = text("⋮", 24, Color.WHITE, false);
                   titleRow.addView(menu);
                   page.addView(titleRow);
@@ -499,7 +513,7 @@ jobs:
                   chatScroll.addView(chatMessages);
                   page.addView(chatScroll, new LinearLayout.LayoutParams(-1,0,1));
                   if (history.length() == 0) {
-                      addBubble("Hello! I’m JACK AI. How can I help you today?", false);
+                      addBubble("Hello! I’m " + assistantName + ". How can I help you today?", true);
                   } else {
                       for (int i=0;i<history.length();i++) {
                           JSONObject item = history.optJSONObject(i);
@@ -571,7 +585,18 @@ jobs:
                   alp.setMargins(dp(3),dp(5),dp(3),dp(5));
                   chatMessages.addView(answer,alp);
                   JSONArray req;
-                  try { req = new JSONArray(history.toString()); } catch(Exception e) { busy=false; return; }
+                  try {
+                      req = new JSONArray(history.toString());
+                      String stylePrompt = "You are " + assistantName + ". Conversation mode: " + moodGroup + ", style: " + moodStyle + ". " +
+                          ("Assistant Mood".equals(moodGroup)
+                              ? ("Smart".equals(moodStyle) ? "Be clear, thoughtful and accurate." : "Professional".equals(moodStyle) ? "Be professional, respectful and concise." : "Be helpful, patient and practical.")
+                              : ("Friendly".equals(moodStyle) ? "Be warm and friendly, while keeping healthy boundaries." : "Casual".equals(moodStyle) ? "Use relaxed everyday language." : "Be encouraging, empathetic and supportive without pretending to be a human partner."));
+                      for (int i=0;i<req.length();i++) {
+                          JSONObject message=req.optJSONObject(i);
+                          if(message!=null && "user".equals(message.optString("role")))
+                              message.put("content", stylePrompt + "\n\nUser: " + message.optString("content"));
+                      }
+                  } catch(Exception e) { busy=false; return; }
           
                   new Thread(() -> {
                       HttpURLConnection conn = null;
@@ -787,41 +812,97 @@ jobs:
           
               private void setTtsLanguage() {
                   if(tts==null||!ttsReady) return;
-                  Locale target = english ? Locale.US : new Locale("ur","PK");
-                  int result = tts.setLanguage(target);
-                  if(result==TextToSpeech.LANG_MISSING_DATA||result==TextToSpeech.LANG_NOT_SUPPORTED) {
-                      target = Locale.US;
-                      tts.setLanguage(target);
-                  }
-                  // Lower pitch and slightly slower pace for a deeper, calmer delivery.
-                  tts.setPitch(0.78f);
-                  tts.setSpeechRate(0.92f);
-                  // Prefer an explicitly-labelled male voice when this TTS engine provides one
-                  // for the selected language. Otherwise keep the engine's default voice.
-                  try {
-                      java.util.Set<android.speech.tts.Voice> voices = tts.getVoices();
-                      if(voices != null) {
-                          for(android.speech.tts.Voice voice : voices) {
-                              String voiceName = voice.getName()==null ? "" : voice.getName().toLowerCase(Locale.ROOT);
-                              if(voice.getLocale()!=null
-                                  && voice.getLocale().getLanguage().equals(target.getLanguage())
-                                  && voiceName.contains("male")) {
-                                  tts.setVoice(voice);
-                                  break;
-                              }
-                          }
-                      }
-                  } catch(Exception ignored) {}
+                  int result=tts.setLanguage(english?Locale.US:new Locale("ur","PK"));
+                  if(result==TextToSpeech.LANG_MISSING_DATA||result==TextToSpeech.LANG_NOT_SUPPORTED) tts.setLanguage(Locale.US);
               }
               private void speak(String value) {
                   if(tts!=null&&ttsReady) { setTtsLanguage(); tts.speak(value,TextToSpeech.QUEUE_FLUSH,null,"JACK_REPLY"); }
               }
           
               private void showSettings() {
-                  String[] items={"Language: "+(english?"English":"Urdu"),"Cancel"};
-                  new android.app.AlertDialog.Builder(this).setTitle("JACK AI").setItems(items,(d,w)->{
+                  String premiumText = premiumActive ? "Premium: Lifetime active" : "Premium: Activate lifetime key";
+                  String[] items={"Language: "+(english?"English":"Urdu"),"Assistant name: "+assistantName,
+                      "Mood: "+moodGroup+" / "+moodStyle,premiumText,"Close"};
+                  new android.app.AlertDialog.Builder(this).setTitle("JACK AI Settings").setItems(items,(d,w)->{
                       if(w==0) { english=!english; setTtsLanguage(); Toast.makeText(this,english?"English selected":"Urdu selected",Toast.LENGTH_SHORT).show(); }
+                      else if(w==1) showAssistantNameDialog();
+                      else if(w==2) showMoodDialog();
+                      else if(w==3) showLicenseDialog();
                   }).show();
+              }
+
+              private void showAssistantNameDialog() {
+                  EditText nameInput = new EditText(this);
+                  nameInput.setSingleLine(true);
+                  nameInput.setText(assistantName);
+                  nameInput.setHint("Enter assistant name");
+                  new android.app.AlertDialog.Builder(this).setTitle("Your assistant name")
+                      .setMessage("Choose any name you like.").setView(nameInput)
+                      .setPositiveButton("Save",(d,w)->{
+                          String value=nameInput.getText().toString().trim();
+                          if(value.isEmpty()) value="JACK";
+                          if(value.length()>24) value=value.substring(0,24);
+                          assistantName=value;
+                          prefs.edit().putString("assistant_name",assistantName).apply();
+                          Toast.makeText(this,"Assistant name saved",Toast.LENGTH_SHORT).show();
+                          showHome();
+                      }).setNegativeButton("Cancel",null).show();
+              }
+
+              private void showMoodDialog() {
+                  String[] options={"Assistant Mood — Smart","Assistant Mood — Professional","Assistant Mood — Helpful",
+                      "Friend Mood — Friendly","Friend Mood — Casual","Friend Mood — Supportive"};
+                  new android.app.AlertDialog.Builder(this).setTitle("Choose conversation mood")
+                      .setItems(options,(d,w)->{
+                          if(w<3) { moodGroup="Assistant Mood"; moodStyle=new String[]{"Smart","Professional","Helpful"}[w]; }
+                          else { moodGroup="Friend Mood"; moodStyle=new String[]{"Friendly","Casual","Supportive"}[w-3]; }
+                          prefs.edit().putString("mood_group",moodGroup).putString("mood_style",moodStyle).apply();
+                          Toast.makeText(this,moodGroup+": "+moodStyle,Toast.LENGTH_SHORT).show();
+                      }).show();
+              }
+
+              private void showLicenseDialog() {
+                  if(premiumActive) {
+                      new android.app.AlertDialog.Builder(this).setTitle("Lifetime Premium Active")
+                          .setMessage("License ID: "+licenseId+"\nThis device has a lifetime activation.")
+                          .setPositiveButton("OK",null).show();
+                      return;
+                  }
+                  EditText keyInput=new EditText(this);
+                  keyInput.setSingleLine(true);
+                  keyInput.setHint("Paste your lifetime license key");
+                  new android.app.AlertDialog.Builder(this).setTitle("Activate Lifetime Premium")
+                      .setMessage("Enter the key issued by the JACK AI owner after payment is manually verified.")
+                      .setView(keyInput).setPositiveButton("Activate",(d,w)->{
+                          String key=keyInput.getText().toString().trim();
+                          String id=verifyLifetimeKey(key);
+                          if(id==null) {
+                              Toast.makeText(this,"Invalid license key",Toast.LENGTH_LONG).show();
+                          } else {
+                              premiumActive=true; licenseId=id;
+                              prefs.edit().putBoolean("premium_active",true).putString("license_id",id).apply();
+                              Toast.makeText(this,"Lifetime Premium activated",Toast.LENGTH_LONG).show();
+                          }
+                      }).setNegativeButton("Cancel",null).show();
+              }
+
+              private String verifyLifetimeKey(String key) {
+                  try {
+                      String[] parts=key.split("\\.");
+                      if(parts.length!=2) return null;
+                      byte[] payload=android.util.Base64.decode(parts[0],android.util.Base64.DEFAULT);
+                      byte[] signature=android.util.Base64.decode(parts[1],android.util.Base64.DEFAULT);
+                      byte[] publicBytes=android.util.Base64.decode(LICENSE_PUBLIC_KEY,android.util.Base64.DEFAULT);
+                      java.security.PublicKey publicKey=java.security.KeyFactory.getInstance("RSA")
+                          .generatePublic(new java.security.spec.X509EncodedKeySpec(publicBytes));
+                      java.security.Signature verifier=java.security.Signature.getInstance("SHA256withRSA");
+                      verifier.initVerify(publicKey); verifier.update(payload);
+                      if(!verifier.verify(signature)) return null;
+                      String data=new String(payload,"UTF-8");
+                      String[] fields=data.split("\\|",3);
+                      if(fields.length!=3 || !"JACKAI".equals(fields[0]) || !"LIFETIME".equals(fields[1])) return null;
+                      return fields[2].trim().isEmpty()?null:fields[2].trim();
+                  } catch(Exception e) { return null; }
               }
           
               @Override protected void onDestroy() {
