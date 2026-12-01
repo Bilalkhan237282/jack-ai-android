@@ -76,8 +76,8 @@ jobs:
                   applicationId = "com.jackai.assistant"
                   minSdk = 23
                   targetSdk = 32
-                  versionCode = 13
-                  versionName = "3.1"
+                  versionCode = 14
+                  versionName = "3.2"
               }
           }
           EOF
@@ -787,8 +787,31 @@ jobs:
           
               private void setTtsLanguage() {
                   if(tts==null||!ttsReady) return;
-                  int result=tts.setLanguage(english?Locale.US:new Locale("ur","PK"));
-                  if(result==TextToSpeech.LANG_MISSING_DATA||result==TextToSpeech.LANG_NOT_SUPPORTED) tts.setLanguage(Locale.US);
+                  Locale target = english ? Locale.US : new Locale("ur","PK");
+                  int result = tts.setLanguage(target);
+                  if(result==TextToSpeech.LANG_MISSING_DATA||result==TextToSpeech.LANG_NOT_SUPPORTED) {
+                      target = Locale.US;
+                      tts.setLanguage(target);
+                  }
+                  // Lower pitch and slightly slower pace for a deeper, calmer delivery.
+                  tts.setPitch(0.78f);
+                  tts.setSpeechRate(0.92f);
+                  // Prefer an explicitly-labelled male voice when this TTS engine provides one
+                  // for the selected language. Otherwise keep the engine's default voice.
+                  try {
+                      java.util.Set<android.speech.tts.Voice> voices = tts.getVoices();
+                      if(voices != null) {
+                          for(android.speech.tts.Voice voice : voices) {
+                              String voiceName = voice.getName()==null ? "" : voice.getName().toLowerCase(Locale.ROOT);
+                              if(voice.getLocale()!=null
+                                  && voice.getLocale().getLanguage().equals(target.getLanguage())
+                                  && voiceName.contains("male")) {
+                                  tts.setVoice(voice);
+                                  break;
+                              }
+                          }
+                      }
+                  } catch(Exception ignored) {}
               }
               private void speak(String value) {
                   if(tts!=null&&ttsReady) { setTtsLanguage(); tts.speak(value,TextToSpeech.QUEUE_FLUSH,null,"JACK_REPLY"); }
