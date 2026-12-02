@@ -315,11 +315,11 @@ jobs:
                   TextView title=txt("Smart Help,\nInstantly for You",29,Color.WHITE,true); title.setPadding(0,dp(8),0,dp(17)); p.addView(title);
                   LinearLayout hero=new LinearLayout(this); hero.setGravity(Gravity.CENTER_VERTICAL); hero.setPadding(dp(12),dp(12),dp(12),dp(12));
                   hero.setBackground(shape(0xff260b42,0xff080610,0xff8a35bd,24));
-                  OrbView orb=new OrbView(); hero.addView(orb,new LinearLayout.LayoutParams(dp(115),dp(145)));
+                  MascotView mascot=new MascotView(); hero.addView(mascot,new LinearLayout.LayoutParams(dp(125),dp(150)));
                   LinearLayout side=col(); side.setPadding(dp(12),0,0,0);
                   side.addView(txt("Meet "+assistantName,17,Color.WHITE,true));
                   TextView sub=txt("Chat naturally or speak with your AI assistant.",12,0xffd2b9e4,false); sub.setPadding(0,dp(8),0,dp(10)); side.addView(sub);
-                  Button start=button("Start New Chat  →"); side.addView(start); start.setOnClickListener(v->showChat());
+                  Button start=button("Start New Chat  >"); start.setTextSize(12); side.addView(start); start.setOnClickListener(v->showChat());
                   hero.addView(side,new LinearLayout.LayoutParams(0,-2,1)); p.addView(hero);
                   TextView ex=txt("Quick Access",17,Color.WHITE,true); ex.setPadding(0,dp(20),0,dp(9)); p.addView(ex);
                   LinearLayout row=new LinearLayout(this);
@@ -357,6 +357,10 @@ jobs:
                   mic.setOnClickListener(v->startDictation());
                   Button send=button("➤"); input.addView(send,new LinearLayout.LayoutParams(dp(48),dp(44))); send.setOnClickListener(v->sendChat());
                   chatInput.setOnEditorActionListener((v,a,e)->{if(a==EditorInfo.IME_ACTION_SEND){sendChat();return true;}return false;}); page.addView(input);
+              }
+              private String cleanMarkdown(String s) {
+                  if(s==null)return "";
+                  return s.replace("**", "").replace("__", "").replace("\r", "").trim();
               }
               private void addBubble(String s,boolean assistant) {
                   TextView b=txt(s,13,Color.WHITE,false); b.setPadding(dp(12),dp(10),dp(12),dp(10));
@@ -422,7 +426,7 @@ jobs:
                               }if(!done||out.length()==0)throw new Exception("Empty reply");
                           }
                           String answer=out.toString();addHistory("assistant",answer);
-                          runOnUiThread(()->{if(voice){setVoiceStatus("JACK is speaking...");speak(answer);}else if(response!=null)response.setText(answer);});
+                          runOnUiThread(()->{if(voice){setVoiceStatus("JACK is speaking...");speak(answer);}else if(response!=null)response.setText(cleanMarkdown(answer));});
                       }catch(Exception e){String m=e.getMessage()==null?"Connection failed":e.getMessage();runOnUiThread(()->{if(response!=null)response.setText(m);if(voice){setVoiceStatus(m);if(voiceStatus!=null)voiceStatus.postDelayed(()->{if(voiceMode&&!busy)startVoiceListening();},1200);}});}
                       finally{if(c!=null)c.disconnect();runOnUiThread(()->busy=false);}
                   }).start();
@@ -574,6 +578,45 @@ jobs:
                   prefs.edit().putBoolean("floating",on).apply();toast("Floating JACK "+(on?"enabled":"disabled"));
               }
               private void toast(String s){Toast.makeText(this,s,Toast.LENGTH_LONG).show();}
+              private class MascotView extends View {
+                  private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
+                  MascotView(){super(MainActivity.this);setLayerType(View.LAYER_TYPE_SOFTWARE,null);}
+                  private void fill(Canvas c,int color,float l,float t,float r,float b,float radius) {
+                      p.setStyle(Paint.Style.FILL);p.setColor(color);p.clearShadowLayer();
+                      c.drawRoundRect(l,t,r,b,radius,radius,p);
+                  }
+                  @Override protected void onDraw(Canvas c) {
+                      super.onDraw(c);
+                      float d=getResources().getDisplayMetrics().density;
+                      float cx=getWidth()/2f, cy=getHeight()*.47f;
+                      c.save();c.scale(d,d,getWidth()/2f,getHeight()/2f);
+                      // Soft cyan-violet aura
+                      p.setStyle(Paint.Style.FILL);p.setColor(0x332c9dff);p.setShadowLayer(22,0,0,0xff633cff);
+                      c.drawCircle(cx/d,cy/d,52,p);p.clearShadowLayer();
+                      // Hoodie shoulders and torso
+                      p.setColor(0xff071a35);p.setShadowLayer(7,0,0,0xff286dff);
+                      c.drawRoundRect(cx/d-43,cy/d+23,cx/d+43,cy/d+76,24,24,p);p.clearShadowLayer();
+                      p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(2);p.setColor(0xff31a8ff);
+                      c.drawRoundRect(cx/d-43,cy/d+23,cx/d+43,cy/d+76,24,24,p);
+                      // Neck and face
+                      fill(c,0xffd99a78,cx/d-10,cy/d+10,cx/d+10,cy/d+36,7);
+                      p.setStyle(Paint.Style.FILL);p.setColor(0xffdca17f);p.setShadowLayer(5,0,0,0xffb45bff);
+                      c.drawOval(cx/d-29,cy/d-36,cx/d+29,cy/d+29,p);p.clearShadowLayer();
+                      // Hair silhouette and swept fringe
+                      p.setColor(0xff101321);c.drawArc(cx/d-31,cy/d-43,cx/d+31,cy/d+7,180,180,true,p);
+                      Path hair=new Path();hair.moveTo(cx/d-28,cy/d-18);hair.quadTo(cx/d-13,cy/d-55,cx/d+2,cy/d-38);hair.quadTo(cx/d+20,cy/d-49,cx/d+30,cy/d-21);hair.quadTo(cx/d+8,cy/d-29,cx/d-4,cy/d-17);hair.close();c.drawPath(hair,p);
+                      // Glowing headphones
+                      p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(4);p.setColor(0xff38aaff);p.setShadowLayer(8,0,0,0xff287dff);
+                      c.drawArc(cx/d-34,cy/d-48,cx/d+34,cy/d+17,185,170,false,p);p.clearShadowLayer();
+                      fill(c,0xff174b91,cx/d-37,cy/d-14,cx/d-27,cy/d+10,5);fill(c,0xff174b91,cx/d+27,cy/d-14,cx/d+37,cy/d+10,5);
+                      // Eyes, brows and friendly smile
+                      p.setStyle(Paint.Style.FILL);p.setColor(0xff172039);c.drawCircle(cx/d-11,cy/d-5,2.5f,p);c.drawCircle(cx/d+11,cy/d-5,2.5f,p);
+                      p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(2);p.setStrokeCap(Paint.Cap.ROUND);p.setColor(0xff8d3c5c);c.drawArc(cx/d-9,cy/d+1,cx/d+9,cy/d+16,15,150,false,p);
+                      // JACK emblem on hoodie
+                      p.setStyle(Paint.Style.FILL);p.setColor(0xff67c8ff);p.setTextAlign(Paint.Align.CENTER);p.setTypeface(Typeface.DEFAULT_BOLD);p.setTextSize(9);c.drawText("JACK AI",cx/d,cy/d+59,p);
+                      c.restore();
+                  }
+              }
               private class OrbView extends View {
                   private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
                   private final long start=System.currentTimeMillis();
