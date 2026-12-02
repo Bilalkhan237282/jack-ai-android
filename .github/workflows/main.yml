@@ -110,6 +110,8 @@ jobs:
           import android.graphics.Color;
           import android.graphics.Paint;
           import android.graphics.Typeface;
+          import android.graphics.LinearGradient;
+          import android.graphics.Shader;
           import android.os.IBinder;
           import android.view.Gravity;
           import android.view.MotionEvent;
