@@ -1,7 +1,7 @@
 
 name: JACK AI V5 - Part 01 Setup
 
-on:
+'on':
   workflow_dispatch:
 
 permissions:
@@ -41,7 +41,6 @@ jobs:
           mkdir -p app/src/main/res/values
           mkdir -p app/src/direct
           mkdir -p app/src/play
-          mkdir -p gradle
 
           rm -f app/google-services.json
 
@@ -161,13 +160,12 @@ jobs:
               implementation("androidx.compose.material:material-icons-extended")
 
               debugImplementation("androidx.compose.ui:ui-tooling")
-
               testImplementation("junit:junit:4.13.2")
           }
           EOF
 
           cat > app/proguard-rules.pro <<'EOF'
-          # JACK AI V5 ProGuard rules will be added in later parts.
+          # JACK AI V5 custom rules will be added in later parts.
           EOF
 
           cat > app/src/main/res/values/strings.xml <<'EOF'
@@ -211,13 +209,13 @@ jobs:
 
           cat > app/src/direct/AndroidManifest.xml <<'EOF'
           <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-              <!-- Direct APK permissions will be added only when required. -->
+              <!-- Direct-only permissions will be added when required. -->
           </manifest>
           EOF
 
           cat > app/src/play/AndroidManifest.xml <<'EOF'
           <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-              <!-- Play Store flavor: no direct-only automation permissions. -->
+              <!-- Play flavor has no direct-only automation permissions. -->
           </manifest>
           EOF
 
@@ -306,8 +304,12 @@ jobs:
                               ),
                           contentAlignment = Alignment.Center
                       ) {
-                          Text("J", fontSize = 76.sp, color = Color.White,
-                              fontWeight = FontWeight.Bold)
+                          Text(
+                              "J",
+                              fontSize = 76.sp,
+                              color = Color.White,
+                              fontWeight = FontWeight.Bold
+                          )
                       }
 
                       Spacer(modifier = Modifier.height(24.dp))
@@ -344,8 +346,10 @@ jobs:
 
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
           git add -A
           git commit -m "JACK AI V5 Part 01 project scaffold [skip ci]" || echo "No changes to commit"
+          git push origin HEAD:jack-ai-v5
 
       - name: Install Android SDK packages
         run: |
@@ -366,4 +370,3 @@ jobs:
           path: app/build/outputs/apk/**/*.apk
           if-no-files-found: error
           retention-days: 14
-
