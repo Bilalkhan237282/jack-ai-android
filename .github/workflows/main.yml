@@ -14,8 +14,10 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout repository
+      - name: Checkout repository history
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Set up Java
         uses: actions/setup-java@v4
@@ -32,33 +34,61 @@ jobs:
         uses: android-actions/setup-android@v4
 
       - name: Install Android SDK
-        run: |
-          sdkmanager "platforms;android-35" "build-tools;35.0.0"
+        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
 
-      - name: Restore stable debug signing key
+      - name: Generate JACK AI V4.1 project
         shell: bash
         run: |
           set -euo pipefail
-          mkdir -p "$HOME/.android"
-          if [ -f "$HOME/.android/debug.keystore" ]; then
-            echo "Existing debug keystore found."
-          else
-            keytool -genkeypair \
-              -keystore "$HOME/.android/debug.keystore" \
-              -storepass android \
-              -alias androiddebugkey \
-              -keypass android \
-              -keyalg RSA \
-              -keysize 2048 \
-              -validity 10000 \
-              -dname "CN=Android Debug,O=Android,C=US"
-          fi
 
-      - name: Generate JACK AI project
-        shell: bash
-        run: |
-          set -euo pipefail
+          OLD_COMMIT="94974bae02442ace957779e1df2471a50797414d"
+          OLD_FILE=".github/workflows/main.yml"
+
           mkdir -p app/src/main/java/com/jackai/assistant
+
+          git show "$OLD_COMMIT:$OLD_FILE" > /tmp/old-jack-workflow.yml
+
+          python3 - <<'PY'
+          from pathlib import Path
+
+          source = Path("/tmp/old-jack-workflow.yml").read_text().splitlines()
+
+          files = [
+              "app/src/main/java/com/jackai/assistant/MainActivity.java",
+              "app/src/main/java/com/jackai/assistant/FloatingJackService.java",
+          ]
+
+          for filename in files:
+              marker = f"cat > {filename} <<'EOF'"
+              try:
+                  start = next(i for i, line in enumerate(source) if marker in line)
+              except StopIteration:
+                  raise SystemExit(f"Missing source marker: {filename}")
+
+              end = next(
+                  (i for i in range(start + 1, len(source))
+                   if source[i].strip() == "EOF"),
+                  None
+              )
+
+              if end is None:
+                  raise SystemExit(f"Missing EOF for: {filename}")
+
+              content = []
+              for line in source[start + 1:end]:
+                  if line.startswith("          "):
+                      line = line[10:]
+                  content.append(line)
+
+              output = Path(filename)
+              output.parent.mkdir(parents=True, exist_ok=True)
+              output.write_text("\n".join(content) + "\n")
+              if not output.stat().st_size:
+                  raise SystemExit(f"Empty Java file: {filename}")
+
+              print(f"Restored {filename}")
+
+          PY
 
           cat > settings.gradle.kts <<'EOF'
           pluginManagement {
@@ -68,6 +98,7 @@ jobs:
                   gradlePluginPortal()
               }
           }
+
           dependencyResolutionManagement {
               repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
               repositories {
@@ -75,6 +106,7 @@ jobs:
                   mavenCentral()
               }
           }
+
           rootProject.name = "JACK AI"
           include(":app")
           EOF
@@ -100,21 +132,6 @@ jobs:
                   targetSdk = 32
                   versionCode = 17
                   versionName = "4.1"
-              }
-
-              signingConfigs {
-                  getByName("debug") {
-                      storeFile = file("${System.getProperty("user.home")}/.android/debug.keystore")
-                      storePassword = "android"
-                      keyAlias = "androiddebugkey"
-                      keyPassword = "android"
-                  }
-              }
-
-              buildTypes {
-                  getByName("debug") {
-                      signingConfig = signingConfigs.getByName("debug")
-                  }
               }
 
               compileOptions {
@@ -152,30 +169,33 @@ jobs:
                       android:name=".MainActivity"
                       android:configChanges="keyboardHidden|orientation|screenSize"
                       android:exported="true">
+
                       <intent-filter>
                           <action android:name="android.intent.action.MAIN"/>
                           <category android:name="android.intent.category.LAUNCHER"/>
                       </intent-filter>
+
                   </activity>
 
                   <service
                       android:name=".FloatingJackService"
                       android:exported="false"/>
+
               </application>
           </manifest>
           EOF
 
-          # Keep the existing Java application source files.
-          # The workflow intentionally does not overwrite MainActivity.java
-          # or FloatingJackService.java, so their current features are preserved.
-
+          echo "Checking restored Java files..."
           test -s app/src/main/java/com/jackai/assistant/MainActivity.java
           test -s app/src/main/java/com/jackai/assistant/FloatingJackService.java
+
+          echo "Java files successfully restored."
 
       - name: Build JACK AI APK
         run: gradle --no-daemon assembleDebug
 
       - name: Verify APK output
+        shell: bash
         run: |
           set -euo pipefail
           APK="app/build/outputs/apk/debug/app-debug.apk"
@@ -187,7 +207,7 @@ jobs:
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs \
             app/build/outputs/apk/debug/app-debug.apk
 
-      - name: Upload APK
+      - name: Upload JACK AI V4.1 APK
         uses: actions/upload-artifact@v4
         with:
           name: JACK-AI-V4.1-APK
