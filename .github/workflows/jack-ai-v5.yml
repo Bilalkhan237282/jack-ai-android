@@ -2,6 +2,9 @@
 name: JACK AI V5 - Part 01 Setup
 
 'on':
+  push:
+    branches:
+      - jack-ai-v5
   workflow_dispatch:
 
 permissions:
@@ -165,7 +168,7 @@ jobs:
           EOF
 
           cat > app/proguard-rules.pro <<'EOF'
-          # JACK AI V5 custom rules will be added in later parts.
+          # JACK AI V5 custom rules will be added later.
           EOF
 
           cat > app/src/main/res/values/strings.xml <<'EOF'
@@ -209,13 +212,13 @@ jobs:
 
           cat > app/src/direct/AndroidManifest.xml <<'EOF'
           <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-              <!-- Direct-only permissions will be added when required. -->
+              <!-- Direct-only permissions will be added later. -->
           </manifest>
           EOF
 
           cat > app/src/play/AndroidManifest.xml <<'EOF'
           <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-              <!-- Play flavor has no direct-only automation permissions. -->
+              <!-- Play flavor excludes direct-only automation permissions. -->
           </manifest>
           EOF
 
