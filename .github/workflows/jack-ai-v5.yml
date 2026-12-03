@@ -33,7 +33,9 @@ jobs:
           gradle-version: '9.6.0'
 
       - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
+        uses: android-actions/setup-android@v4
+        with:
+          packages: 'platform-tools'
 
       - name: Create JACK AI V5 project
         shell: bash
@@ -108,7 +110,6 @@ jobs:
                   targetSdk = 36
                   versionCode = 50
                   versionName = "5.0"
-                  testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
               }
 
               flavorDimensions += "distribution"
@@ -168,7 +169,7 @@ jobs:
           EOF
 
           cat > app/proguard-rules.pro <<'EOF'
-          # JACK AI V5 custom rules will be added later.
+          # JACK AI V5 rules will be added later.
           EOF
 
           cat > app/src/main/res/values/strings.xml <<'EOF'
@@ -212,13 +213,11 @@ jobs:
 
           cat > app/src/direct/AndroidManifest.xml <<'EOF'
           <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-              <!-- Direct-only permissions will be added later. -->
           </manifest>
           EOF
 
           cat > app/src/play/AndroidManifest.xml <<'EOF'
           <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-              <!-- Play flavor excludes direct-only automation permissions. -->
           </manifest>
           EOF
 
@@ -285,13 +284,13 @@ jobs:
                       verticalArrangement = Arrangement.Center
                   ) {
                       Text(
-                          text = "JACK AI",
+                          "JACK AI",
                           color = Color(0xFF36C9FF),
                           fontSize = 34.sp,
                           fontWeight = FontWeight.Bold
                       )
 
-                      Spacer(modifier = Modifier.height(18.dp))
+                      Spacer(Modifier.height(18.dp))
 
                       Box(
                           modifier = Modifier
@@ -315,7 +314,7 @@ jobs:
                           )
                       }
 
-                      Spacer(modifier = Modifier.height(24.dp))
+                      Spacer(Modifier.height(24.dp))
 
                       Text(
                           "Your AI Assistant",
@@ -323,7 +322,7 @@ jobs:
                           fontSize = 20.sp
                       )
 
-                      Spacer(modifier = Modifier.height(8.dp))
+                      Spacer(Modifier.height(8.dp))
 
                       Text(
                           "JACK AI V5 is starting...",
@@ -358,7 +357,7 @@ jobs:
         run: |
           sdkmanager "platforms;android-36" "build-tools;36.0.0"
 
-      - name: Build both APK flavors and run tests
+      - name: Build both APK flavors
         run: |
           gradle --no-daemon \
             assembleDirectDebug \
