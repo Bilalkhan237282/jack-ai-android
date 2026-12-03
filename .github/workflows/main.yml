@@ -1,3 +1,4 @@
+
 name: Build JACK AI Android APK
 
 on:
@@ -11,6 +12,7 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -30,9 +32,29 @@ jobs:
         uses: android-actions/setup-android@v4
 
       - name: Install Android SDK
-        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+        run: |
+          sdkmanager "platforms;android-35" "build-tools;35.0.0"
 
-      - name: Generate JACK AI V4.0 project
+      - name: Restore stable debug signing key
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$HOME/.android"
+          if [ -f "$HOME/.android/debug.keystore" ]; then
+            echo "Existing debug keystore found."
+          else
+            keytool -genkeypair \
+              -keystore "$HOME/.android/debug.keystore" \
+              -storepass android \
+              -alias androiddebugkey \
+              -keypass android \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
+              -dname "CN=Android Debug,O=Android,C=US"
+          fi
+
+      - name: Generate JACK AI project
         shell: bash
         run: |
           set -euo pipefail
@@ -40,11 +62,18 @@ jobs:
 
           cat > settings.gradle.kts <<'EOF'
           pluginManagement {
-              repositories { google(); mavenCentral(); gradlePluginPortal() }
+              repositories {
+                  google()
+                  mavenCentral()
+                  gradlePluginPortal()
+              }
           }
           dependencyResolutionManagement {
               repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
-              repositories { google(); mavenCentral() }
+              repositories {
+                  google()
+                  mavenCentral()
+              }
           }
           rootProject.name = "JACK AI"
           include(":app")
@@ -57,36 +86,68 @@ jobs:
           EOF
 
           cat > app/build.gradle.kts <<'EOF'
-          plugins { id("com.android.application") }
+          plugins {
+              id("com.android.application")
+          }
+
           android {
               namespace = "com.jackai.assistant"
               compileSdk = 35
+
               defaultConfig {
                   applicationId = "com.jackai.assistant"
                   minSdk = 23
                   targetSdk = 32
-                  versionCode = 16
-                  versionName = "4.0"
+                  versionCode = 17
+                  versionName = "4.1"
+              }
+
+              signingConfigs {
+                  getByName("debug") {
+                      storeFile = file("${System.getProperty("user.home")}/.android/debug.keystore")
+                      storePassword = "android"
+                      keyAlias = "androiddebugkey"
+                      keyPassword = "android"
+                  }
+              }
+
+              buildTypes {
+                  getByName("debug") {
+                      signingConfig = signingConfigs.getByName("debug")
+                  }
+              }
+
+              compileOptions {
+                  sourceCompatibility = JavaVersion.VERSION_17
+                  targetCompatibility = JavaVersion.VERSION_17
               }
           }
           EOF
 
           cat > app/src/main/AndroidManifest.xml <<'EOF'
           <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
               <uses-permission android:name="android.permission.INTERNET"/>
               <uses-permission android:name="android.permission.RECORD_AUDIO"/>
               <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW"/>
+
               <queries>
                   <package android:name="com.whatsapp"/>
                   <package android:name="com.google.android.youtube"/>
-                  <intent><action android:name="android.speech.RecognitionService"/></intent>
-                  <intent><action android:name="android.intent.action.TTS_SERVICE"/></intent>
+                  <intent>
+                      <action android:name="android.speech.RecognitionService"/>
+                  </intent>
+                  <intent>
+                      <action android:name="android.intent.action.TTS_SERVICE"/>
+                  </intent>
               </queries>
+
               <application
                   android:allowBackup="false"
                   android:label="JACK AI"
                   android:theme="@android:style/Theme.Material.NoActionBar"
                   android:usesCleartextTraffic="false">
+
                   <activity
                       android:name=".MainActivity"
                       android:configChanges="keyboardHidden|orientation|screenSize"
@@ -96,582 +157,39 @@ jobs:
                           <category android:name="android.intent.category.LAUNCHER"/>
                       </intent-filter>
                   </activity>
-                  <service android:name=".FloatingJackService" android:exported="false"/>
+
+                  <service
+                      android:name=".FloatingJackService"
+                      android:exported="false"/>
               </application>
           </manifest>
           EOF
 
-          cat > app/src/main/java/com/jackai/assistant/FloatingJackService.java <<'EOF'
-          package com.jackai.assistant;
+          # Keep the existing Java application source files.
+          # The workflow intentionally does not overwrite MainActivity.java
+          # or FloatingJackService.java, so their current features are preserved.
 
-          import android.app.Service;
-          import android.content.Intent;
-          import android.graphics.Canvas;
-          import android.graphics.Color;
-          import android.graphics.Paint;
-          import android.graphics.Typeface;
-          import android.graphics.LinearGradient;
-          import android.graphics.Shader;
-          import android.os.IBinder;
-          import android.view.Gravity;
-          import android.view.MotionEvent;
-          import android.view.View;
-          import android.view.WindowManager;
+          test -s app/src/main/java/com/jackai/assistant/MainActivity.java
+          test -s app/src/main/java/com/jackai/assistant/FloatingJackService.java
 
-          public class FloatingJackService extends Service {
-              private WindowManager wm;
-              private JackView jack;
-              private WindowManager.LayoutParams params;
-
-              @Override public void onCreate() {
-                  super.onCreate();
-                  wm = (WindowManager)getSystemService(WINDOW_SERVICE);
-                  jack = new JackView();
-                  params = new WindowManager.LayoutParams(
-                      dp(104), dp(118),
-                      WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-                      WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE |
-                      WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
-                      android.graphics.PixelFormat.TRANSLUCENT);
-                  params.gravity = Gravity.TOP | Gravity.END;
-                  params.x = dp(12); params.y = dp(180);
-                  jack.setOnTouchListener(new View.OnTouchListener() {
-                      int sx, sy; float dx, dy; boolean moved;
-                      public boolean onTouch(View v, MotionEvent e) {
-                          if (e.getAction()==MotionEvent.ACTION_DOWN) {
-                              sx=params.x; sy=params.y; dx=e.getRawX(); dy=e.getRawY(); moved=false; return true;
-                          }
-                          if (e.getAction()==MotionEvent.ACTION_MOVE) {
-                              int mx=(int)(dx-e.getRawX()), my=(int)(e.getRawY()-dy);
-                              if (Math.abs(mx)>dp(4)||Math.abs(my)>dp(4)) moved=true;
-                              params.x=Math.max(0,sx+mx); params.y=Math.max(0,sy+my);
-                              try { wm.updateViewLayout(jack,params); } catch(Exception ignored) {}
-                              return true;
-                          }
-                          if (e.getAction()==MotionEvent.ACTION_UP) {
-                              if (!moved) {
-                                  Intent i=new Intent(FloatingJackService.this,MainActivity.class);
-                                  i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_SINGLE_TOP);
-                                  startActivity(i);
-                              }
-                              return true;
-                          }
-                          return true;
-                      }
-                  });
-                  try { wm.addView(jack,params); } catch(Exception e) { stopSelf(); }
-              }
-              private int dp(float n) { return (int)(n*getResources().getDisplayMetrics().density+.5f); }
-              @Override public int onStartCommand(Intent i,int f,int id) { return START_NOT_STICKY; }
-              @Override public void onDestroy() {
-                  if(jack!=null) try { wm.removeView(jack); } catch(Exception ignored) {}
-                  super.onDestroy();
-              }
-              @Override public IBinder onBind(Intent i) { return null; }
-
-              private class JackView extends View {
-                  Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
-                  JackView() { super(FloatingJackService.this); setLayerType(View.LAYER_TYPE_SOFTWARE,null); }
-                  protected void onDraw(Canvas c) {
-                      super.onDraw(c);
-                      float d=getResources().getDisplayMetrics().density, x=getWidth()/2f, y=getHeight()*.40f;
-                      p.setStyle(Paint.Style.FILL);
-                      p.setColor(Color.argb(45,190,55,255)); p.setShadowLayer(18*d,0,0,0xffa52cff);
-                      c.drawCircle(x,y,43*d,p); p.clearShadowLayer();
-                      p.setShader(new LinearGradient(x-30*d,y-34*d,x+30*d,y+34*d,0xff34105b,0xff090611,Shader.TileMode.CLAMP));
-                      c.drawRoundRect(x-31*d,y-34*d,x+31*d,y+34*d,22*d,22*d,p); p.setShader(null);
-                      p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(2*d); p.setColor(0xffc45aff);
-                      p.setShadowLayer(7*d,0,0,0xffb02cff); c.drawRoundRect(x-31*d,y-34*d,x+31*d,y+34*d,22*d,22*d,p); p.clearShadowLayer();
-                      p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(4*d); p.setColor(0xffd06aff);
-                      c.drawArc(x-38*d,y-42*d,x+38*d,y+37*d,205,130,false,p);
-                      p.setStyle(Paint.Style.FILL); p.setColor(0xffffdfff); p.setShadowLayer(8*d,0,0,0xffdf65ff);
-                      c.drawOval(x-18*d,y-7*d,x-8*d,y+8*d,p); c.drawOval(x+8*d,y-7*d,x+18*d,y+8*d,p); p.clearShadowLayer();
-                      p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(2*d); p.setColor(0xffed9bff);
-                      c.drawArc(x-12*d,y+2*d,x+12*d,y+20*d,15,150,false,p);
-                      p.setStyle(Paint.Style.FILL); p.setColor(Color.WHITE); p.setTextAlign(Paint.Align.CENTER);
-                      p.setTypeface(Typeface.DEFAULT_BOLD); p.setTextSize(10*d);
-                      c.drawText("JACK AI",x,getHeight()-8*d,p);
-                  }
-              }
-          }
-          EOF
-
-          cat > app/src/main/java/com/jackai/assistant/MainActivity.java <<'EOF'
-          package com.jackai.assistant;
-
-          import android.Manifest;
-          import android.app.Activity;
-          import android.app.AlertDialog;
-          import android.content.Intent;
-          import android.content.SharedPreferences;
-          import android.content.pm.PackageManager;
-          import android.graphics.*;
-          import android.graphics.drawable.GradientDrawable;
-          import android.net.Uri;
-          import android.os.Bundle;
-          import android.provider.Settings;
-          import android.speech.RecognizerIntent;
-          import android.speech.SpeechRecognizer;
-          import android.speech.RecognitionListener;
-          import android.speech.tts.TextToSpeech;
-          import android.speech.tts.UtteranceProgressListener;
-          import android.view.Gravity;
-          import android.view.View;
-          import android.view.inputmethod.EditorInfo;
-          import android.widget.*;
-          import org.json.JSONArray;
-          import org.json.JSONObject;
-          import java.io.BufferedReader;
-          import java.io.InputStreamReader;
-          import java.io.OutputStream;
-          import java.net.HttpURLConnection;
-          import java.net.URL;
-          import java.util.Locale;
-
-          public class MainActivity extends Activity {
-              private static final String API_URL="https://jack-ai-1.ai.studio/api/chat/stream";
-              private static final String LICENSE_URL="https://jack-ai-license.devilxd302777.workers.dev/activate";
-              private final int BG=Color.rgb(3,3,8), PURPLE=Color.rgb(180,55,255);
-              private LinearLayout root,content,chatMessages;
-              private EditText chatInput;
-              private ScrollView chatScroll;
-              private TextView homeTab,chatTab,voiceTab,voiceStatus;
-              private SpeechRecognizer recognizer;
-              private TextToSpeech tts;
-              private SharedPreferences prefs;
-              private JSONArray history=new JSONArray();
-              private boolean ttsReady=false,english=false,busy=false,listening=false,voiceMode=false;
-              private boolean premiumActive=false;
-              private String assistantName="JACK",moodGroup="Assistant Mood",moodStyle="Smart";
-              private String licenseId="";
-
-              @Override public void onCreate(Bundle state) {
-                  super.onCreate(state);
-                  getWindow().setStatusBarColor(BG); getWindow().setNavigationBarColor(Color.BLACK);
-                  prefs=getSharedPreferences("jack_ai_settings",MODE_PRIVATE);
-                  assistantName=prefs.getString("assistant_name","JACK");
-                  moodGroup=prefs.getString("mood_group","Assistant Mood");
-                  moodStyle=prefs.getString("mood_style","Smart");
-                  english=prefs.getBoolean("english",false);
-                  premiumActive=prefs.getBoolean("premium_active",false);
-                  licenseId=prefs.getString("license_id","");
-                  try { history = new JSONArray(prefs.getString("chat_history", "[]")); } catch(Exception ignored) { history = new JSONArray(); }
-                  tts=new TextToSpeech(this,s->{
-                      if(s==TextToSpeech.SUCCESS) {
-                          ttsReady=true; setTtsLanguage();
-                          tts.setOnUtteranceProgressListener(new UtteranceProgressListener() {
-                              @Override public void onStart(String id) {}
-                              @Override public void onError(String id) { runOnUiThread(()->{ if(voiceMode) setVoiceStatus("Voice playback error"); }); }
-                              @Override public void onDone(String id) {
-                                  runOnUiThread(()->{ if(voiceMode) startVoiceListening(); });
-                              }
-                          });
-                      }
-                  });
-                  buildShell(); showHome();
-              }
-              private int dp(float n) { return (int)(n*getResources().getDisplayMetrics().density+.5f); }
-              private GradientDrawable shape(int a,int b,int stroke,int radius) {
-                  GradientDrawable d=new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{a,b});
-                  d.setCornerRadius(dp(radius)); d.setStroke(dp(1),stroke); return d;
-              }
-              private TextView txt(String s,int size,int color,boolean bold) {
-                  TextView t=new TextView(this); t.setText(s); t.setTextSize(size); t.setTextColor(color);
-                  if(bold)t.setTypeface(Typeface.DEFAULT,Typeface.BOLD); return t;
-              }
-              private LinearLayout col() { LinearLayout l=new LinearLayout(this); l.setOrientation(1); return l; }
-              private LinearLayout.LayoutParams weight() { return new LinearLayout.LayoutParams(0,-2,1); }
-              private void buildShell() {
-                  root=col(); root.setPadding(dp(17),dp(8),dp(17),dp(7)); root.setBackgroundColor(BG); setContentView(root);
-                  LinearLayout head=new LinearLayout(this); head.setGravity(Gravity.CENTER_VERTICAL);
-                  TextView brand=txt("✦  JACK AI",23,Color.WHITE,true); head.addView(brand,new LinearLayout.LayoutParams(0,dp(52),1));
-                  TextView menu=txt("⋮",28,Color.WHITE,true); menu.setGravity(Gravity.CENTER);
-                  menu.setBackground(shape(0xff1b0b2c,0xff090610,0xff7925b7,25));
-                  head.addView(menu,new LinearLayout.LayoutParams(dp(48),dp(46))); menu.setOnClickListener(v->settings());
-                  root.addView(head);
-                  TextView tag=txt("YOUR PERSONAL AI ASSISTANT",10,0xffc49be6,false); tag.setGravity(Gravity.CENTER);
-                  root.addView(tag);
-                  content=col(); root.addView(content,new LinearLayout.LayoutParams(-1,0,1));
-                  LinearLayout nav=new LinearLayout(this); nav.setPadding(0,dp(7),0,0);
-                  homeTab=nav("⌂","Home"); chatTab=nav("▣","Chat"); voiceTab=nav("◉","Voice");
-                  nav.addView(homeTab,weight()); nav.addView(chatTab,weight()); nav.addView(voiceTab,weight());
-                  root.addView(nav,new LinearLayout.LayoutParams(-1,dp(62)));
-                  homeTab.setOnClickListener(v->showHome()); chatTab.setOnClickListener(v->showChat()); voiceTab.setOnClickListener(v->showVoice());
-              }
-              private TextView nav(String i,String s) {
-                  TextView t=txt(i+"\n"+s,12,Color.WHITE,false); t.setGravity(Gravity.CENTER);
-                  t.setBackground(shape(0xff1b0b2b,0xff090610,0xff63218e,18)); return t;
-              }
-              private void mark(String selected) {
-                  TextView[] a={homeTab,chatTab,voiceTab}; String[] n={"Home","Chat","Voice"};
-                  for(int i=0;i<3;i++) a[i].setBackground(shape(n[i].equals(selected)?0xff4c126f:0xff1b0b2b,0xff090610,n[i].equals(selected)?PURPLE:0xff63218e,18));
-              }
-              private void clear() { content.removeAllViews(); }
-              private void showHome() {
-                  stopVoiceMode(); mark("Home"); clear();
-                  ScrollView sc=new ScrollView(this); LinearLayout p=col(); p.setPadding(0,dp(15),0,dp(10)); sc.addView(p);
-                  content.addView(sc,new LinearLayout.LayoutParams(-1,-1));
-                  p.addView(txt("HI THERE",11,0xffc79bea,true));
-                  TextView title=txt("Smart Help,\nInstantly for You",29,Color.WHITE,true); title.setPadding(0,dp(8),0,dp(17)); p.addView(title);
-                  LinearLayout hero=new LinearLayout(this); hero.setGravity(Gravity.CENTER_VERTICAL); hero.setPadding(dp(12),dp(12),dp(12),dp(12));
-                  hero.setBackground(shape(0xff260b42,0xff080610,0xff8a35bd,24));
-                  MascotView mascot=new MascotView(); hero.addView(mascot,new LinearLayout.LayoutParams(dp(125),dp(150)));
-                  LinearLayout side=col(); side.setPadding(dp(12),0,0,0);
-                  side.addView(txt("Meet "+assistantName,17,Color.WHITE,true));
-                  TextView sub=txt("Chat naturally or speak with your AI assistant.",12,0xffd2b9e4,false); sub.setPadding(0,dp(8),0,dp(10)); side.addView(sub);
-                  Button start=button("Start New Chat  >"); start.setTextSize(12); side.addView(start); start.setOnClickListener(v->showChat());
-                  hero.addView(side,new LinearLayout.LayoutParams(0,-2,1)); p.addView(hero);
-                  TextView ex=txt("Quick Access",17,Color.WHITE,true); ex.setPadding(0,dp(20),0,dp(9)); p.addView(ex);
-                  LinearLayout row=new LinearLayout(this);
-                  row.addView(card("Voice Assistant","Speak naturally",()->showVoice()),weight());
-                  row.addView(card("Chat with JACK","Ask anything",()->showChat()),weight()); p.addView(row);
-                  TextView modes=txt("Focus Modes",17,Color.WHITE,true); modes.setPadding(0,dp(18),0,dp(8)); p.addView(modes);
-                  p.addView(card("Busy Mode",prefs.getBoolean("busy_mode",false)?"ON — manage in Settings":"OFF — manage in Settings",()->settings()));
-                  p.addView(card("Sleep Mode",prefs.getBoolean("sleep_mode",false)?"ON — manage in Settings":"OFF — manage in Settings",()->settings()));
-                  TextView premium=txt(premiumActive?"Lifetime Premium Active":"Lifetime Premium",14,0xffe2b8ff,true);
-                  premium.setPadding(dp(12),dp(16),0,dp(12)); p.addView(premium);
-              }
-              private View card(String title,String sub,Runnable r) {
-                  LinearLayout c=col(); c.setPadding(dp(12),dp(13),dp(12),dp(13));
-                  c.setBackground(shape(0xff210b35,0xff0a0710,0xff6e299e,20));
-                  c.addView(txt(title,14,Color.WHITE,true)); TextView s=txt(sub,11,0xffc5add8,false); s.setPadding(0,dp(5),0,0); c.addView(s);
-                  c.setOnClickListener(v->r.run()); LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2); lp.setMargins(dp(3),dp(3),dp(3),dp(3)); c.setLayoutParams(lp); return c;
-              }
-              private Button button(String s) {
-                  Button b=new Button(this); b.setText(s); b.setTextColor(Color.WHITE); b.setTextSize(11); b.setAllCaps(false);
-                  b.setBackground(shape(0xff7d20ad,0xff34104e,0xffce7aff,25)); return b;
-              }
-              private void showChat() {
-                  stopVoiceMode(); mark("Chat"); clear(); LinearLayout page=col(); content.addView(page,new LinearLayout.LayoutParams(-1,-1));
-                  TextView title=txt("‹     Chat Bot",20,Color.WHITE,true); title.setPadding(0,dp(8),0,dp(12)); title.setOnClickListener(v->showHome()); page.addView(title);
-                  chatScroll=new ScrollView(this); chatMessages=col(); chatMessages.setPadding(dp(4),dp(8),dp(4),dp(8)); chatScroll.addView(chatMessages);
-                  page.addView(chatScroll,new LinearLayout.LayoutParams(-1,0,1));
-                  for(int i=0;i<history.length();i++){ JSONObject o=history.optJSONObject(i); if(o!=null)addBubble(o.optString("content"),!"user".equals(o.optString("role"))); }
-                  if(history.length()==0)addBubble("Hello! I'm JACK. How can I help you today?",true);
-                  LinearLayout input=new LinearLayout(this); input.setGravity(Gravity.CENTER_VERTICAL); input.setPadding(dp(6),dp(4),dp(6),dp(4));
-                  input.setBackground(shape(0xff210b35,0xff0a0611,0xff7e2cae,24));
-                  chatInput=new EditText(this); chatInput.setSingleLine(true); chatInput.setTextColor(Color.WHITE); chatInput.setHintTextColor(0xffbca4ce);
-                  chatInput.setHint("Ask AI anything..."); chatInput.setTextSize(14); chatInput.setBackgroundColor(Color.TRANSPARENT); chatInput.setImeOptions(EditorInfo.IME_ACTION_SEND);
-                  input.addView(chatInput,new LinearLayout.LayoutParams(0,dp(48),1));
-                  TextView mic=txt("🎙",22,Color.WHITE,true); mic.setGravity(Gravity.CENTER); input.addView(mic,new LinearLayout.LayoutParams(dp(38),dp(46)));
-                  mic.setOnClickListener(v->startDictation());
-                  Button send=button("➤"); input.addView(send,new LinearLayout.LayoutParams(dp(48),dp(44))); send.setOnClickListener(v->sendChat());
-                  chatInput.setOnEditorActionListener((v,a,e)->{if(a==EditorInfo.IME_ACTION_SEND){sendChat();return true;}return false;}); page.addView(input);
-              }
-              private String cleanMarkdown(String s) {
-                  if(s==null)return "";
-                  return s.replace("**", "").replace("__", "").replace("\r", "").trim();
-              }
-              private void addBubble(String s,boolean assistant) {
-                  TextView b=txt(s,13,Color.WHITE,false); b.setPadding(dp(12),dp(10),dp(12),dp(10));
-                  b.setBackground(shape(assistant?0xff21102e:0xff501276,assistant?0xff0b0711:0xff26083c,assistant?0xff6e3292:0xffb34be7,18));
-                  LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams((int)(getResources().getDisplayMetrics().widthPixels*.8),-2);
-                  lp.gravity=assistant?Gravity.LEFT:Gravity.RIGHT; lp.setMargins(dp(3),dp(5),dp(3),dp(5)); chatMessages.addView(b,lp);
-                  if(chatScroll!=null)chatScroll.post(()->chatScroll.fullScroll(View.FOCUS_DOWN));
-              }
-              private JSONArray requestHistory() throws Exception {
-                  JSONArray a=new JSONArray(history.toString());
-                  String style="You are "+assistantName+". Mood: "+moodGroup+" / "+moodStyle+". Reply naturally in the user's language, clearly and safely. If the user writes Roman Urdu, reply in Roman Urdu and never switch to Urdu script unless asked.";
-                  for(int i=0;i<a.length();i++){JSONObject m=a.optJSONObject(i);if(m!=null&&"user".equals(m.optString("role")))m.put("content",style+"\n\n"+m.optString("content"));}
-                  return a;
-              }
-              private void sendChat() {
-                  if(busy||chatInput==null)return; String q=chatInput.getText().toString().trim(); if(q.isEmpty())return;
-                  if(handleAppCommand(q)) return;
-                  chatInput.setText(""); addBubble(q,false); addHistory("user",q); addBubble("JACK is thinking...",true);
-                  TextView response=(TextView)chatMessages.getChildAt(chatMessages.getChildCount()-1); sendRequest(false,response);
-              }
-              private void addHistory(String role,String text) {
-                  try{JSONObject o=new JSONObject();o.put("role",role);o.put("content",text);history.put(o);prefs.edit().putString("chat_history",history.toString()).apply();}catch(Exception ignored){}
-              }
-              private boolean handleAppCommand(String raw) {
-                  String q=raw==null?"":raw.toLowerCase(Locale.ROOT).trim();
-                  String pkg=null, label=null;
-                  if(q.contains("youtube") && (q.contains("open")||q.contains("kholo")||q.contains("chalao"))) { pkg="com.google.android.youtube"; label="YouTube"; }
-                  else if(q.contains("whatsapp") && (q.contains("open")||q.contains("kholo")||q.contains("chalao"))) { pkg="com.whatsapp"; label="WhatsApp"; }
-                  else if(q.contains("camera") && (q.contains("open")||q.contains("kholo")||q.contains("chalao"))) {
-                      try { startActivity(new Intent("android.media.action.IMAGE_CAPTURE")); return true; }
-                      catch(Exception e) { toast("Camera app is not available"); return true; }
-                  }
-                  else if(q.contains("settings") && (q.contains("open")||q.contains("kholo")||q.contains("chalao"))) {
-                      try { startActivity(new Intent(android.provider.Settings.ACTION_SETTINGS)); return true; }
-                      catch(Exception e) { toast("Could not open Settings"); return true; }
-                  }
-                  if(pkg==null) return false;
-                  try {
-                      Intent launch=getPackageManager().getLaunchIntentForPackage(pkg);
-                      if(launch==null) { toast(label+" is not installed"); return true; }
-                      launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK); startActivity(launch); return true;
-                  } catch(Exception e) { toast("Could not open "+label); return true; }
-              }
-              private void sendRequest(boolean voice,TextView response) {
-                  if(busy)return; busy=true; final JSONArray messages;
-                  try{messages=requestHistory();}catch(Exception e){busy=false;return;}
-                  new Thread(()->{
-                      HttpURLConnection c=null; StringBuilder out=new StringBuilder();
-                      try{
-                          JSONObject body=new JSONObject();body.put("messages",messages);body.put("replyLanguage","auto");
-                          body.put("uiLanguage",english?"en":"ur");body.put("voiceMode",voice);
-                          c=(HttpURLConnection)new URL(API_URL).openConnection();c.setRequestMethod("POST");c.setConnectTimeout(20000);c.setReadTimeout(90000);c.setDoOutput(true);
-                          c.setRequestProperty("Content-Type","application/json");c.setRequestProperty("Accept","text/event-stream");
-                          try(OutputStream os=c.getOutputStream()){os.write(body.toString().getBytes("UTF-8"));}
-                          int code=c.getResponseCode();if(code!=200)throw new Exception("Server response: "+code);
-                          try(BufferedReader r=new BufferedReader(new InputStreamReader(c.getInputStream(),"UTF-8"))){
-                              String line;boolean done=false;while((line=r.readLine())!=null){
-                                  if(!line.startsWith("data:"))continue;String data=line.substring(5).trim();if(data.isEmpty())continue;
-                                  JSONObject ev=new JSONObject(data);String type=ev.optString("type");
-                                  if("delta".equals(type)){out.append(ev.optString("text"));String s=out.toString();runOnUiThread(()->{if(response!=null)response.setText(s);});}
-                                  else if("error".equals(type))throw new Exception(ev.optString("message","AI error"));
-                                  else if("done".equals(type))done=true;
-                              }if(!done||out.length()==0)throw new Exception("Empty reply");
-                          }
-                          String answer=out.toString();addHistory("assistant",answer);
-                          runOnUiThread(()->{if(voice){setVoiceStatus("JACK is speaking...");speak(answer);}else if(response!=null)response.setText(cleanMarkdown(answer));});
-                      }catch(Exception e){String m=e.getMessage()==null?"Connection failed":e.getMessage();runOnUiThread(()->{if(response!=null)response.setText(m);if(voice){setVoiceStatus(m);if(voiceStatus!=null)voiceStatus.postDelayed(()->{if(voiceMode&&!busy)startVoiceListening();},1200);}});}
-                      finally{if(c!=null)c.disconnect();runOnUiThread(()->busy=false);}
-                  }).start();
-              }
-              private void startDictation() {
-                  if(checkSelfPermission(Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED){requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO},41);return;}
-                  if(!SpeechRecognizer.isRecognitionAvailable(this)){toast("Speech recognition unavailable");return;}
-                  try{
-                      destroyRecognizer();recognizer=SpeechRecognizer.createSpeechRecognizer(this);
-                      recognizer.setRecognitionListener(new RecognitionListener(){
-                          public void onReadyForSpeech(Bundle b){} public void onBeginningOfSpeech(){} public void onRmsChanged(float r){}
-                          public void onBufferReceived(byte[] b){} public void onEndOfSpeech(){}
-                          public void onError(int e){destroyRecognizer();}
-                          public void onResults(Bundle b){java.util.ArrayList<String>a=b.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);destroyRecognizer();if(a!=null&&!a.isEmpty()&&chatInput!=null)chatInput.setText(a.get(0));}
-                          public void onPartialResults(Bundle b){} public void onEvent(int e,Bundle b){}
-                      });
-                      Intent i=recognitionIntent();recognizer.startListening(i);
-                  }catch(Exception e){destroyRecognizer();toast("Could not start microphone");}
-              }
-              private Intent recognitionIntent() {
-                  Intent i=new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
-                  i.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL,RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
-                  i.putExtra(RecognizerIntent.EXTRA_LANGUAGE,english?"en-US":"ur-PK");i.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS,1);return i;
-              }
-              private void showVoice() {
-                  stopVoiceRecognition(); if(tts!=null) tts.stop(); mark("Voice");clear();voiceMode=true;
-                  LinearLayout page=col();page.setGravity(Gravity.CENTER);page.setPadding(dp(8),dp(6),dp(8),dp(10));content.addView(page,new LinearLayout.LayoutParams(-1,-1));
-                  LinearLayout header=new LinearLayout(this);header.setGravity(Gravity.CENTER_VERTICAL);
-                  TextView back=txt("‹",30,Color.WHITE,false);header.addView(back,new LinearLayout.LayoutParams(dp(42),dp(44)));back.setOnClickListener(v->showHome());
-                  TextView heading=txt("Voice Analysis",18,Color.WHITE,true);header.addView(heading,new LinearLayout.LayoutParams(0,dp(44),1));
-                  TextView menu=txt("⋮",25,Color.WHITE,false);header.addView(menu);menu.setOnClickListener(v->settings());page.addView(header);
-                  voiceStatus=txt("Ready when you are",13,0xffd7b8ee,false);voiceStatus.setGravity(Gravity.CENTER);voiceStatus.setPadding(0,dp(12),0,dp(4));page.addView(voiceStatus);
-                  OrbView orb=new OrbView();page.addView(orb,new LinearLayout.LayoutParams(-1,0,1));
-                  TextView desc=txt("Talk naturally with JACK AI.\nTap the microphone and start speaking.",12,0xffc3aacd,false);desc.setGravity(Gravity.CENTER);desc.setPadding(dp(8),dp(6),dp(8),dp(18));page.addView(desc);
-                  LinearLayout controls=new LinearLayout(this);controls.setGravity(Gravity.CENTER);
-                  TextView reset=control("↻",58),mic=control("🎙",78),close=control("×",58);
-                  controls.addView(reset,new LinearLayout.LayoutParams(dp(58),dp(58)));
-                  LinearLayout.LayoutParams mp=new LinearLayout.LayoutParams(dp(78),dp(78));mp.setMargins(dp(28),0,dp(28),0);controls.addView(mic,mp);
-                  controls.addView(close,new LinearLayout.LayoutParams(dp(58),dp(58)));page.addView(controls);
-                  mic.setOnClickListener(v->{voiceMode=true;startVoiceListening();});
-                  reset.setOnClickListener(v->{stopVoiceRecognition();if(tts!=null)tts.stop();voiceMode=true;setVoiceStatus("Ready when you are");});
-                  close.setOnClickListener(v->showHome());
-              }
-              private TextView control(String s,int size) {
-                  TextView t=txt(s,size==78?32:25,Color.WHITE,true);t.setGravity(Gravity.CENTER);
-                  t.setBackground(shape(size==78?0xff421064:0xff130b1c,0xff08060d,size==78?0xffc34dff:0xff5f1a8a,50));return t;
-              }
-              private void startVoiceListening() {
-                  if(!voiceMode||busy)return;
-                  if(checkSelfPermission(Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED){requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO},42);setVoiceStatus("Microphone permission required");return;}
-                  if(!SpeechRecognizer.isRecognitionAvailable(this)){setVoiceStatus("Speech recognition unavailable");return;}
-                  try{
-                      stopVoiceRecognition();recognizer=SpeechRecognizer.createSpeechRecognizer(this);
-                      recognizer.setRecognitionListener(new RecognitionListener(){
-                          public void onReadyForSpeech(Bundle b){listening=true;setVoiceStatus("Listening...");}
-                          public void onBeginningOfSpeech(){} public void onRmsChanged(float r){} public void onBufferReceived(byte[]b){}
-                          public void onEndOfSpeech(){listening=false;setVoiceStatus("Processing...");}
-                          public void onError(int e){listening=false;if(voiceMode){setVoiceStatus("Tap microphone to try again");}}
-                          public void onResults(Bundle b){
-                              listening=false;java.util.ArrayList<String>a=b.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
-                              if(a==null||a.isEmpty()){setVoiceStatus("I couldn't hear that");return;}
-                              String q=a.get(0);
-                              if(handleAppCommand(q)) { setVoiceStatus("Command completed"); if(voiceStatus!=null)voiceStatus.postDelayed(()->{if(voiceMode&&!busy)startVoiceListening();},900); return; }
-                              addHistory("user",q);setVoiceStatus("JACK is thinking...");
-                              TextView placeholder=null;sendRequest(true,placeholder);
-                          }
-                          public void onPartialResults(Bundle b){} public void onEvent(int e,Bundle b){}
-                      });
-                      recognizer.startListening(recognitionIntent());
-                  }catch(Exception e){setVoiceStatus("Could not start microphone");}
-              }
-              private void setVoiceStatus(String s){runOnUiThread(()->{if(voiceStatus!=null)voiceStatus.setText(s);});}
-              private void stopVoiceRecognition(){listening=false;if(recognizer!=null){try{recognizer.cancel();recognizer.destroy();}catch(Exception ignored){}recognizer=null;}}
-              private void stopVoiceMode(){voiceMode=false;stopVoiceRecognition();if(tts!=null)tts.stop();}
-              private void destroyRecognizer(){if(recognizer!=null){try{recognizer.cancel();recognizer.destroy();}catch(Exception ignored){}recognizer=null;}}
-              private void speak(String s) {
-                  if(tts==null||!ttsReady){setVoiceStatus("Text-to-speech is not ready");if(voiceMode)startVoiceListening();return;}
-                  setTtsLanguage();String clean=s.replaceAll("(?m)^#+\\\\s*","").replaceAll("[*`_#]","");
-                  tts.speak(clean,TextToSpeech.QUEUE_FLUSH,null,"JACK_VOICE_REPLY");
-              }
-              private void setTtsLanguage(){if(tts==null||!ttsReady)return;int r=tts.setLanguage(english?Locale.US:new Locale("ur","PK"));if(r==TextToSpeech.LANG_MISSING_DATA||r==TextToSpeech.LANG_NOT_SUPPORTED)tts.setLanguage(Locale.US);}
-              private void settings() {
-                  String[] items={"Language: "+(english?"English":"Urdu"),"Assistant name","Conversation mood",
-                      "Busy Mode: "+(prefs.getBoolean("busy_mode",false)?"ON":"OFF"),
-                      "Sleep Mode: "+(prefs.getBoolean("sleep_mode",false)?"ON":"OFF"),
-                      "Lifetime Premium: "+(premiumActive?"Active":"Activate"),
-                      "Floating JACK: "+(prefs.getBoolean("floating",false)?"ON":"OFF"),
-                      "Focus modes are status toggles; auto-replies are not configured",
-                      "Voice listens only while Voice screen is active"};
-                  new AlertDialog.Builder(this).setTitle("JACK AI Settings").setItems(items,(d,w)->{
-                      if(w==0){english=!english;prefs.edit().putBoolean("english",english).apply();setTtsLanguage();}
-                      else if(w==1)nameDialog();else if(w==2)moodDialog();
-                      else if(w==3)toggleMode("busy_mode","Busy Mode");
-                      else if(w==4)toggleMode("sleep_mode","Sleep Mode");
-                      else if(w==5)licenseDialog();else if(w==6)toggleFloating();
-                      else toast(items[w]);
-                  }).show();
-              }
-              private void toggleMode(String key,String label) {
-                  boolean value=!prefs.getBoolean(key,false);prefs.edit().putBoolean(key,value).apply();
-                  toast(label+(value?" enabled":" disabled")+". Focus status only; automatic replies need a separately configured notification service.");
-              }
-              private void nameDialog() {
-                  EditText e=new EditText(this);e.setText(assistantName);
-                  new AlertDialog.Builder(this).setTitle("Assistant name").setView(e).setPositiveButton("Save",(d,w)->{
-                      String s=e.getText().toString().trim();if(!s.isEmpty())assistantName=s.substring(0,Math.min(24,s.length()));
-                      prefs.edit().putString("assistant_name",assistantName).apply();showHome();
-                  }).setNegativeButton("Cancel",null).show();
-              }
-              private void moodDialog() {
-                  String[] a={"Smart","Professional","Helpful","Friendly","Casual","Supportive"};
-                  new AlertDialog.Builder(this).setTitle("Choose mood").setItems(a,(d,w)->{
-                      moodGroup=w<3?"Assistant Mood":"Friend Mood";moodStyle=a[w];
-                      prefs.edit().putString("mood_group",moodGroup).putString("mood_style",moodStyle).apply();
-                  }).show();
-              }
-              private void licenseDialog() {
-                  if(premiumActive){new AlertDialog.Builder(this).setTitle("Lifetime Premium").setMessage("Activated on this device. License: "+licenseId).setPositiveButton("OK",null).show();return;}
-                  EditText key=new EditText(this);key.setSingleLine(true);key.setHint("Enter lifetime license key");
-                  new AlertDialog.Builder(this).setTitle("Activate Lifetime Premium").setMessage("Your key will be checked by the JACK AI license server.").setView(key)
-                      .setPositiveButton("Activate",(d,w)->activateLicense(key.getText().toString().trim()))
-                      .setNegativeButton("Cancel",null).show();
-              }
-              private void activateLicense(String key) {
-                  if(key.isEmpty()){toast("Enter a license key");return;}
-                  toast("Checking license...");
-                  new Thread(()->{
-                      HttpURLConnection c=null;
-                      try{
-                          JSONObject body=new JSONObject();body.put("key",key);body.put("deviceId",Settings.Secure.getString(getContentResolver(),Settings.Secure.ANDROID_ID));
-                          c=(HttpURLConnection)new URL(LICENSE_URL).openConnection();c.setRequestMethod("POST");c.setConnectTimeout(15000);c.setReadTimeout(20000);c.setDoOutput(true);
-                          c.setRequestProperty("Content-Type","application/json");
-                          try(OutputStream os=c.getOutputStream()){os.write(body.toString().getBytes("UTF-8"));}
-                          int code=c.getResponseCode();BufferedReader r=new BufferedReader(new InputStreamReader(code>=200&&code<300?c.getInputStream():c.getErrorStream(),"UTF-8"));
-                          StringBuilder s=new StringBuilder();String line;while((line=r.readLine())!=null)s.append(line);
-                          JSONObject result=new JSONObject(s.toString());
-                          if(code>=200&&code<300&&result.optBoolean("ok")){
-                              String id=result.optString("licenseId",result.optString("id","Lifetime"));
-                              runOnUiThread(()->{premiumActive=true;licenseId=id;prefs.edit().putBoolean("premium_active",true).putString("license_id",id).apply();toast("Lifetime Premium activated");});
-                          }else runOnUiThread(()->toast(result.optString("error","License activation failed")));
-                      }catch(Exception e){runOnUiThread(()->toast("Could not reach license server. Check Worker setup."));}
-                      finally{if(c!=null)c.disconnect();}
-                  }).start();
-              }
-              private void toggleFloating() {
-                  if(!Settings.canDrawOverlays(this)){Intent i=new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,Uri.parse("package:"+getPackageName()));startActivity(i);toast("Allow display over other apps, then enable Floating JACK again.");return;}
-                  boolean on=!prefs.getBoolean("floating",false);
-                  if(on)startService(new Intent(this,FloatingJackService.class));else stopService(new Intent(this,FloatingJackService.class));
-                  prefs.edit().putBoolean("floating",on).apply();toast("Floating JACK "+(on?"enabled":"disabled"));
-              }
-              private void toast(String s){Toast.makeText(this,s,Toast.LENGTH_LONG).show();}
-              private class MascotView extends View {
-                  private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
-                  MascotView(){super(MainActivity.this);setLayerType(View.LAYER_TYPE_SOFTWARE,null);}
-                  private void fill(Canvas c,int color,float l,float t,float r,float b,float radius) {
-                      p.setStyle(Paint.Style.FILL);p.setColor(color);p.clearShadowLayer();
-                      c.drawRoundRect(l,t,r,b,radius,radius,p);
-                  }
-                  @Override protected void onDraw(Canvas c) {
-                      super.onDraw(c);
-                      float d=getResources().getDisplayMetrics().density;
-                      float cx=getWidth()/2f, cy=getHeight()*.47f;
-                      c.save();c.scale(d,d,getWidth()/2f,getHeight()/2f);
-                      // Soft cyan-violet aura
-                      p.setStyle(Paint.Style.FILL);p.setColor(0x332c9dff);p.setShadowLayer(22,0,0,0xff633cff);
-                      c.drawCircle(cx/d,cy/d,52,p);p.clearShadowLayer();
-                      // Hoodie shoulders and torso
-                      p.setColor(0xff071a35);p.setShadowLayer(7,0,0,0xff286dff);
-                      c.drawRoundRect(cx/d-43,cy/d+23,cx/d+43,cy/d+76,24,24,p);p.clearShadowLayer();
-                      p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(2);p.setColor(0xff31a8ff);
-                      c.drawRoundRect(cx/d-43,cy/d+23,cx/d+43,cy/d+76,24,24,p);
-                      // Neck and face
-                      fill(c,0xffd99a78,cx/d-10,cy/d+10,cx/d+10,cy/d+36,7);
-                      p.setStyle(Paint.Style.FILL);p.setColor(0xffdca17f);p.setShadowLayer(5,0,0,0xffb45bff);
-                      c.drawOval(cx/d-29,cy/d-36,cx/d+29,cy/d+29,p);p.clearShadowLayer();
-                      // Hair silhouette and swept fringe
-                      p.setColor(0xff101321);c.drawArc(cx/d-31,cy/d-43,cx/d+31,cy/d+7,180,180,true,p);
-                      Path hair=new Path();hair.moveTo(cx/d-28,cy/d-18);hair.quadTo(cx/d-13,cy/d-55,cx/d+2,cy/d-38);hair.quadTo(cx/d+20,cy/d-49,cx/d+30,cy/d-21);hair.quadTo(cx/d+8,cy/d-29,cx/d-4,cy/d-17);hair.close();c.drawPath(hair,p);
-                      // Glowing headphones
-                      p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(4);p.setColor(0xff38aaff);p.setShadowLayer(8,0,0,0xff287dff);
-                      c.drawArc(cx/d-34,cy/d-48,cx/d+34,cy/d+17,185,170,false,p);p.clearShadowLayer();
-                      fill(c,0xff174b91,cx/d-37,cy/d-14,cx/d-27,cy/d+10,5);fill(c,0xff174b91,cx/d+27,cy/d-14,cx/d+37,cy/d+10,5);
-                      // Eyes, brows and friendly smile
-                      p.setStyle(Paint.Style.FILL);p.setColor(0xff172039);c.drawCircle(cx/d-11,cy/d-5,2.5f,p);c.drawCircle(cx/d+11,cy/d-5,2.5f,p);
-                      p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(2);p.setStrokeCap(Paint.Cap.ROUND);p.setColor(0xff8d3c5c);c.drawArc(cx/d-9,cy/d+1,cx/d+9,cy/d+16,15,150,false,p);
-                      // JACK emblem on hoodie
-                      p.setStyle(Paint.Style.FILL);p.setColor(0xff67c8ff);p.setTextAlign(Paint.Align.CENTER);p.setTypeface(Typeface.DEFAULT_BOLD);p.setTextSize(9);c.drawText("JACK AI",cx/d,cy/d+59,p);
-                      c.restore();
-                  }
-              }
-              private class OrbView extends View {
-                  private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
-                  private final long start=System.currentTimeMillis();
-                  OrbView(){super(MainActivity.this);setLayerType(View.LAYER_TYPE_SOFTWARE,null);}
-                  private void stroke(Canvas c,float cx,float cy,float rx,float ry,float rotation,int alpha,float sw) {
-                      c.save();c.rotate(rotation,cx,cy);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(dp(sw));
-                      p.setColor(Color.argb(alpha,205,85,255));p.setShadowLayer(dp(8),0,0,0xffa72aff);
-                      c.drawOval(new RectF(cx-rx,cy-ry,cx+rx,cy+ry),p);p.clearShadowLayer();c.restore();
-                  }
-                  protected void onDraw(Canvas c) {
-                      super.onDraw(c);float w=getWidth(),h=getHeight(),cx=w/2f,cy=h/2f;
-                      float r=Math.min(w,h)*.31f,t=(System.currentTimeMillis()-start)/1000f;
-                      p.setStyle(Paint.Style.FILL);p.setColor(Color.TRANSPARENT);p.setShadowLayer(dp(28),0,0,0xff7d16ff);
-                      c.drawCircle(cx,cy,r*.95f,p);p.clearShadowLayer();
-                      // Layered intersecting orbital loops, matching the supplied reference.
-                      stroke(c,cx,cy,r*.98f,r*.48f,t*12,220,2.2f);
-                      stroke(c,cx,cy,r*.98f,r*.48f,60-t*10,185,1.5f);
-                      stroke(c,cx,cy,r*.78f,r*.72f,35+t*8,220,2.0f);
-                      stroke(c,cx,cy,r*.78f,r*.72f,-35-t*9,190,1.5f);
-                      stroke(c,cx,cy,r*.52f,r*.96f,t*7,175,1.4f);
-                      stroke(c,cx,cy,r*.52f,r*.96f,90-t*8,210,1.8f);
-                      stroke(c,cx,cy,r*.88f,r*.62f,125+t*11,150,1.2f);
-                      stroke(c,cx,cy,r*.88f,r*.62f,-125-t*11,170,1.3f);
-                      p.setStyle(Paint.Style.FILL);p.setColor(0xff451078);p.setShadowLayer(dp(25),0,0,0xffbd39ff);
-                      c.drawCircle(cx,cy,r*.43f,p);p.clearShadowLayer();
-                      p.setColor(0xffa83dff);p.setShadowLayer(dp(20),0,0,0xffe7aaff);c.drawCircle(cx,cy,r*.24f,p);p.clearShadowLayer();
-                      p.setColor(Color.WHITE);p.setShadowLayer(dp(18),0,0,0xffffffff);c.drawCircle(cx,cy,r*.10f,p);p.clearShadowLayer();
-                      for(int i=0;i<4;i++){double a=t*.8+i*Math.PI/2;float x=cx+(float)Math.cos(a)*r*.98f,y=cy+(float)Math.sin(a)*r*.48f;p.setColor(0xffffdfff);p.setShadowLayer(dp(12),0,0,0xffd04bff);c.drawCircle(x,y,dp(2.5f),p);p.clearShadowLayer();}
-                      postInvalidateDelayed(45);
-                  }
-              }
-              @Override public void onRequestPermissionsResult(int request,String[] permissions,int[] results) {
-                  super.onRequestPermissionsResult(request,permissions,results);
-                  if(results.length>0&&results[0]==PackageManager.PERMISSION_GRANTED) {
-                      if(request==42&&voiceMode)startVoiceListening();
-                      else if(request==41)toast("Microphone ready. Tap the mic again.");
-                  }
-              }
-              @Override protected void onDestroy() {
-                  stopVoiceMode();destroyRecognizer();if(tts!=null){tts.stop();tts.shutdown();}super.onDestroy();
-              }
-          }
-          EOF
-
-      - name: Build debug APK
+      - name: Build JACK AI APK
         run: gradle --no-daemon assembleDebug
 
       - name: Verify APK output
         run: |
-          test -s app/build/outputs/apk/debug/app-debug.apk
-          ls -lh app/build/outputs/apk/debug/app-debug.apk
+          set -euo pipefail
+          APK="app/build/outputs/apk/debug/app-debug.apk"
+          test -s "$APK"
+          ls -lh "$APK"
+
+      - name: Verify APK signature
+        run: |
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs \
+            app/build/outputs/apk/debug/app-debug.apk
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: JACK-AI-V4.0-APK
+          name: JACK-AI-V4.1-APK
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
