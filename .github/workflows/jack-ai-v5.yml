@@ -543,6 +543,18 @@ jobs:
             testDirectDebugUnitTest \
             testPlayDebugUnitTest
 
+      - name: Publish APKs to GitHub Releases
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: jack-ai-v5-part02-${{ github.run_number }}
+          name: JACK AI V5 Part 02 - Build ${{ github.run_number }}
+          body: JACK AI V5 Part 02 APK downloads.
+          prerelease: true
+          overwrite_files: true
+          fail_on_unmatched_files: true
+          files: |
+            app/build/outputs/apk/**/*.apk
+
       - name: Upload Part 02 APKs
         uses: actions/upload-artifact@v4
         with:
