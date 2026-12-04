@@ -1,27 +1,24 @@
 
-name: JACK AI V5 - Part 01 Setup
+name: JACK AI V5 - Part 02 Settings
 
 'on':
-  push:
-    branches:
-      - jack-ai-v5
   workflow_dispatch:
 
 permissions:
   contents: write
 
 jobs:
-  setup-and-build:
+  part02:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout V5 branch
+      - name: Checkout V5
         uses: actions/checkout@v4
         with:
           ref: jack-ai-v5
           token: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Setup Java 17
+      - name: Setup Java
         uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -37,64 +34,16 @@ jobs:
         with:
           packages: 'platform-tools'
 
-      - name: Install Android API 36
+      - name: Install Android API
         run: |
           sdkmanager "platforms;android-36" "build-tools;36.0.0"
 
-      - name: Create JACK AI V5 project
+      - name: Create Part 02 Settings
         shell: bash
         run: |
           set -e
 
           mkdir -p app/src/main/java/com/jackai/assistant
-          mkdir -p app/src/main/res/values
-          mkdir -p app/src/direct
-          mkdir -p app/src/play
-
-          rm -f app/google-services.json
-
-          cat > settings.gradle.kts <<'EOF'
-          pluginManagement {
-              repositories {
-                  google()
-                  mavenCentral()
-                  gradlePluginPortal()
-              }
-          }
-          dependencyResolutionManagement {
-              repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
-              repositories {
-                  google()
-                  mavenCentral()
-              }
-          }
-          rootProject.name = "JACK-AI-V5"
-          include(":app")
-          EOF
-
-          cat > build.gradle.kts <<'EOF'
-          plugins {
-              id("com.android.application") version "9.4.0" apply false
-              id("org.jetbrains.kotlin.plugin.compose") version "2.2.10" apply false
-          }
-          EOF
-
-          cat > gradle.properties <<'EOF'
-          org.gradle.jvmargs=-Xmx3g -Dfile.encoding=UTF-8
-          android.useAndroidX=true
-          android.nonTransitiveRClass=true
-          EOF
-
-          cat > .gitignore <<'EOF'
-          .gradle/
-          **/build/
-          local.properties
-          keystore.properties
-          *.jks
-          *.keystore
-          .idea/
-          *.iml
-          EOF
 
           cat > app/build.gradle.kts <<'EOF'
           plugins {
@@ -110,8 +59,8 @@ jobs:
                   applicationId = "com.jackai.assistant"
                   minSdk = 26
                   targetSdk = 36
-                  versionCode = 50
-                  versionName = "5.0"
+                  versionCode = 51
+                  versionName = "5.0.1"
               }
 
               flavorDimensions += "distribution"
@@ -158,6 +107,8 @@ jobs:
               implementation("androidx.activity:activity-compose:1.11.0")
               implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.9.4")
 
+              implementation("androidx.datastore:datastore-preferences:1.1.7")
+
               implementation(platform("androidx.compose:compose-bom:2025.08.00"))
               implementation("androidx.compose.ui:ui")
               implementation("androidx.compose.ui:ui-graphics")
@@ -170,57 +121,62 @@ jobs:
           }
           EOF
 
-          cat > app/proguard-rules.pro <<'EOF'
-          # JACK AI V5 custom rules will be added later.
-          EOF
+          cat > app/src/main/java/com/jackai/assistant/SettingsRepository.kt <<'EOF'
+          package com.jackai.assistant
 
-          cat > app/src/main/res/values/strings.xml <<'EOF'
-          <resources>
-              <string name="app_name">JACK AI</string>
-          </resources>
-          EOF
+          import android.content.Context
+          import androidx.datastore.preferences.core.booleanPreferencesKey
+          import androidx.datastore.preferences.core.edit
+          import androidx.datastore.preferences.core.stringPreferencesKey
+          import androidx.datastore.preferences.preferencesDataStore
+          import kotlinx.coroutines.flow.Flow
+          import kotlinx.coroutines.flow.map
 
-          cat > app/src/main/AndroidManifest.xml <<'EOF'
-          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+          private val Context.jackDataStore by preferencesDataStore(
+              name = "jack_ai_settings"
+          )
 
-              <uses-permission android:name="android.permission.INTERNET" />
-              <uses-permission android:name="android.permission.RECORD_AUDIO" />
-              <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-              <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
-              <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+          data class JackSettings(
+              val darkTheme: Boolean = true,
+              val language: String = "Auto",
+              val personality: String = "Friendly"
+          )
 
-              <application
-                  android:allowBackup="false"
-                  android:label="@string/app_name"
-                  android:theme="@android:style/Theme.Material.Light.NoActionBar"
-                  android:usesCleartextTraffic="false">
+          class SettingsRepository(private val context: Context) {
 
-                  <activity
-                      android:name=".MainActivity"
-                      android:exported="true">
-                      <intent-filter>
-                          <action android:name="android.intent.action.MAIN" />
-                          <category android:name="android.intent.category.LAUNCHER" />
-                      </intent-filter>
-                  </activity>
+              private object Keys {
+                  val DARK_THEME = booleanPreferencesKey("dark_theme")
+                  val LANGUAGE = stringPreferencesKey("language")
+                  val PERSONALITY = stringPreferencesKey("personality")
+              }
 
-                  <service
-                      android:name=".VoiceForegroundService"
-                      android:exported="false"
-                      android:foregroundServiceType="microphone" />
+              val settings: Flow<JackSettings> =
+                  context.jackDataStore.data.map { preferences ->
+                      JackSettings(
+                          darkTheme = preferences[Keys.DARK_THEME] ?: true,
+                          language = preferences[Keys.LANGUAGE] ?: "Auto",
+                          personality = preferences[Keys.PERSONALITY] ?: "Friendly"
+                      )
+                  }
 
-              </application>
-          </manifest>
-          EOF
+              suspend fun setDarkTheme(enabled: Boolean) {
+                  context.jackDataStore.edit {
+                      it[Keys.DARK_THEME] = enabled
+                  }
+              }
 
-          cat > app/src/direct/AndroidManifest.xml <<'EOF'
-          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-          </manifest>
-          EOF
+              suspend fun setLanguage(language: String) {
+                  context.jackDataStore.edit {
+                      it[Keys.LANGUAGE] = language
+                  }
+              }
 
-          cat > app/src/play/AndroidManifest.xml <<'EOF'
-          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-          </manifest>
+              suspend fun setPersonality(personality: String) {
+                  context.jackDataStore.edit {
+                      it[Keys.PERSONALITY] = personality
+                  }
+              }
+          }
           EOF
 
           cat > app/src/main/java/com/jackai/assistant/MainActivity.kt <<'EOF'
@@ -231,9 +187,11 @@ jobs:
           import androidx.activity.compose.setContent
           import androidx.compose.foundation.background
           import androidx.compose.foundation.layout.*
+          import androidx.compose.foundation.rememberScrollState
           import androidx.compose.foundation.shape.RoundedCornerShape
+          import androidx.compose.foundation.verticalScroll
           import androidx.compose.material3.*
-          import androidx.compose.runtime.Composable
+          import androidx.compose.runtime.*
           import androidx.compose.ui.Alignment
           import androidx.compose.ui.Modifier
           import androidx.compose.ui.graphics.Brush
@@ -241,33 +199,79 @@ jobs:
           import androidx.compose.ui.text.font.FontWeight
           import androidx.compose.ui.unit.dp
           import androidx.compose.ui.unit.sp
+          import kotlinx.coroutines.launch
 
           class MainActivity : ComponentActivity() {
               override fun onCreate(savedInstanceState: Bundle?) {
                   super.onCreate(savedInstanceState)
+
+                  val repository = SettingsRepository(applicationContext)
+
                   setContent {
-                      JackAITheme {
-                          JackHomeScreen()
+                      val settings by repository.settings.collectAsState(
+                          initial = JackSettings()
+                      )
+
+                      var showSettings by remember {
+                          mutableStateOf(false)
+                      }
+
+                      val scope = rememberCoroutineScope()
+
+                      val colors = if (settings.darkTheme) {
+                          darkColorScheme(
+                              primary = Color(0xFF19BFFF),
+                              background = Color(0xFF080D20),
+                              surface = Color(0xFF111A35)
+                          )
+                      } else {
+                          lightColorScheme(
+                              primary = Color(0xFF087BCE),
+                              background = Color(0xFFF4F7FC),
+                              surface = Color.White
+                          )
+                      }
+
+                      MaterialTheme(colorScheme = colors) {
+                          if (showSettings) {
+                              SettingsScreen(
+                                  settings = settings,
+                                  onBack = { showSettings = false },
+                                  onThemeChange = {
+                                      scope.launch {
+                                          repository.setDarkTheme(it)
+                                      }
+                                  },
+                                  onLanguageChange = {
+                                      scope.launch {
+                                          repository.setLanguage(it)
+                                      }
+                                  },
+                                  onPersonalityChange = {
+                                      scope.launch {
+                                          repository.setPersonality(it)
+                                      }
+                                  }
+                              )
+                          } else {
+                              HomeScreen(
+                                  settings = settings,
+                                  onSettings = {
+                                      showSettings = true
+                                  }
+                              )
+                          }
                       }
                   }
               }
           }
 
           @Composable
-          fun JackAITheme(content: @Composable () -> Unit) {
-              MaterialTheme(
-                  colorScheme = darkColorScheme(
-                      primary = Color(0xFF19BFFF),
-                      background = Color(0xFF080D20),
-                      surface = Color(0xFF111A35)
-                  ),
-                  content = content
-              )
-          }
-
-          @Composable
-          fun JackHomeScreen() {
-              Box(
+          fun HomeScreen(
+              settings: JackSettings,
+              onSettings: () -> Unit
+          ) {
+              Column(
                   modifier = Modifier
                       .fillMaxSize()
                       .background(
@@ -278,83 +282,260 @@ jobs:
                                   Color(0xFF030713)
                               )
                           )
-                      ),
-                  contentAlignment = Alignment.Center
+                      )
+                      .padding(24.dp),
+                  horizontalAlignment = Alignment.CenterHorizontally
               ) {
-                  Column(
-                      horizontalAlignment = Alignment.CenterHorizontally,
-                      verticalArrangement = Arrangement.Center
+                  Row(
+                      modifier = Modifier.fillMaxWidth(),
+                      horizontalArrangement = Arrangement.SpaceBetween,
+                      verticalAlignment = Alignment.CenterVertically
                   ) {
                       Text(
                           "JACK AI",
                           color = Color(0xFF36C9FF),
-                          fontSize = 34.sp,
+                          fontSize = 25.sp,
                           fontWeight = FontWeight.Bold
                       )
 
-                      Spacer(Modifier.height(18.dp))
+                      TextButton(onClick = onSettings) {
+                          Text("SETTINGS", color = Color(0xFF36C9FF))
+                      }
+                  }
 
-                      Box(
-                          modifier = Modifier
-                              .size(150.dp)
-                              .background(
-                                  Brush.linearGradient(
-                                      listOf(
-                                          Color(0xFF087BFF),
-                                          Color(0xFF19D9FF)
-                                      )
-                                  ),
-                                  RoundedCornerShape(75.dp)
+                  Spacer(Modifier.weight(1f))
+
+                  Box(
+                      modifier = Modifier
+                          .size(145.dp)
+                          .background(
+                              Brush.linearGradient(
+                                  listOf(
+                                      Color(0xFF087BFF),
+                                      Color(0xFF19D9FF)
+                                  )
                               ),
-                          contentAlignment = Alignment.Center
+                              RoundedCornerShape(100.dp)
+                          ),
+                      contentAlignment = Alignment.Center
+                  ) {
+                      Text(
+                          "J",
+                          fontSize = 76.sp,
+                          color = Color.White,
+                          fontWeight = FontWeight.Bold
+                      )
+                  }
+
+                  Spacer(Modifier.height(24.dp))
+
+                  Text(
+                      "Hello! I am JACK AI",
+                      color = Color.White,
+                      fontSize = 23.sp,
+                      fontWeight = FontWeight.Bold
+                  )
+
+                  Spacer(Modifier.height(12.dp))
+
+                  Text(
+                      "Language: ${settings.language}",
+                      color = Color.LightGray
+                  )
+
+                  Text(
+                      "Personality: ${settings.personality}",
+                      color = Color.LightGray
+                  )
+
+                  Spacer(Modifier.weight(1f))
+              }
+          }
+
+          @Composable
+          fun SettingsScreen(
+              settings: JackSettings,
+              onBack: () -> Unit,
+              onThemeChange: (Boolean) -> Unit,
+              onLanguageChange: (String) -> Unit,
+              onPersonalityChange: (String) -> Unit
+          ) {
+              Column(
+                  modifier = Modifier
+                      .fillMaxSize()
+                      .verticalScroll(rememberScrollState())
+                      .padding(20.dp)
+              ) {
+                  TextButton(onClick = onBack) {
+                      Text("← Back")
+                  }
+
+                  Text(
+                      "JACK AI Settings",
+                      fontSize = 28.sp,
+                      fontWeight = FontWeight.Bold
+                  )
+
+                  Spacer(Modifier.height(24.dp))
+
+                  SettingCard {
+                      Text(
+                          "Appearance",
+                          fontSize = 19.sp,
+                          fontWeight = FontWeight.Bold
+                      )
+
+                      Spacer(Modifier.height(12.dp))
+
+                      Row(
+                          modifier = Modifier.fillMaxWidth(),
+                          horizontalArrangement = Arrangement.SpaceBetween,
+                          verticalAlignment = Alignment.CenterVertically
                       ) {
-                          Text(
-                              "J",
-                              fontSize = 76.sp,
-                              color = Color.White,
-                              fontWeight = FontWeight.Bold
+                          Column {
+                              Text("Dark Theme")
+                              Text(
+                                  if (settings.darkTheme) "Enabled" else "Disabled",
+                                  color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                  fontSize = 13.sp
+                              )
+                          }
+
+                          Switch(
+                              checked = settings.darkTheme,
+                              onCheckedChange = onThemeChange
                           )
                       }
+                  }
 
-                      Spacer(Modifier.height(24.dp))
+                  Spacer(Modifier.height(16.dp))
 
+                  SettingCard {
                       Text(
-                          "Your AI Assistant",
-                          color = Color.White,
-                          fontSize = 20.sp
+                          "Language",
+                          fontSize = 19.sp,
+                          fontWeight = FontWeight.Bold
                       )
 
-                      Spacer(Modifier.height(8.dp))
+                      Spacer(Modifier.height(12.dp))
 
-                      Text(
-                          "JACK AI V5 is starting...",
-                          color = Color.LightGray,
-                          fontSize = 14.sp
+                      ChoiceMenu(
+                          current = settings.language,
+                          choices = listOf(
+                              "Auto",
+                              "Roman Urdu",
+                              "English",
+                              "Hindi"
+                          ),
+                          onSelect = onLanguageChange
                       )
+                  }
+
+                  Spacer(Modifier.height(16.dp))
+
+                  SettingCard {
+                      Text(
+                          "AI Personality",
+                          fontSize = 19.sp,
+                          fontWeight = FontWeight.Bold
+                      )
+
+                      Spacer(Modifier.height(12.dp))
+
+                      ChoiceMenu(
+                          current = settings.personality,
+                          choices = listOf(
+                              "Friendly",
+                              "Professional",
+                              "Funny",
+                              "Calm",
+                              "Teacher",
+                              "Creative",
+                              "Concise",
+                              "Motivational",
+                              "Tech Expert",
+                              "Storyteller"
+                          ),
+                          onSelect = onPersonalityChange
+                      )
+                  }
+
+                  Spacer(Modifier.height(24.dp))
+
+                  Text(
+                      "Your settings are saved automatically.",
+                      color = MaterialTheme.colorScheme.onSurfaceVariant,
+                      fontSize = 13.sp
+                  )
+
+                  Spacer(Modifier.height(30.dp))
+              }
+          }
+
+          @Composable
+          fun SettingCard(content: @Composable ColumnScope.() -> Unit) {
+              Card(
+                  modifier = Modifier.fillMaxWidth(),
+                  colors = CardDefaults.cardColors(
+                      containerColor = MaterialTheme.colorScheme.surface
+                  )
+              ) {
+                  Column(
+                      modifier = Modifier.padding(18.dp),
+                      content = content
+                  )
+              }
+          }
+
+          @Composable
+          fun ChoiceMenu(
+              current: String,
+              choices: List<String>,
+              onSelect: (String) -> Unit
+          ) {
+              var expanded by remember {
+                  mutableStateOf(false)
+              }
+
+              Box {
+                  OutlinedButton(
+                      onClick = { expanded = true },
+                      modifier = Modifier.fillMaxWidth()
+                  ) {
+                      Text(
+                          current,
+                          modifier = Modifier.weight(1f)
+                      )
+                      Text("▼")
+                  }
+
+                  DropdownMenu(
+                      expanded = expanded,
+                      onDismissRequest = { expanded = false },
+                      modifier = Modifier.heightIn(max = 360.dp)
+                  ) {
+                      choices.forEach { choice ->
+                          DropdownMenuItem(
+                              text = { Text(choice) },
+                              onClick = {
+                                  onSelect(choice)
+                                  expanded = false
+                              }
+                          )
+                      }
                   }
               }
           }
           EOF
 
-          cat > app/src/main/java/com/jackai/assistant/VoiceForegroundService.kt <<'EOF'
-          package com.jackai.assistant
-
-          import android.app.Service
-          import android.content.Intent
-          import android.os.IBinder
-
-          class VoiceForegroundService : Service() {
-              override fun onBind(intent: Intent?): IBinder? = null
-          }
-          EOF
-
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
           git add -A
-          git commit -m "JACK AI V5 Part 01 API 36 compatible setup [skip ci]" || echo "No changes"
+          git commit -m "JACK AI V5 Part 02 settings and preferences [skip ci]" || echo "No changes"
           git push origin HEAD:jack-ai-v5
 
-      - name: Build both APK flavors
+      - name: Build both APKs
         run: |
           gradle --no-daemon \
             assembleDirectDebug \
@@ -362,10 +543,10 @@ jobs:
             testDirectDebugUnitTest \
             testPlayDebugUnitTest
 
-      - name: Upload JACK AI APKs
+      - name: Upload Part 02 APKs
         uses: actions/upload-artifact@v4
         with:
-          name: JACK-AI-V5-Part-01-APKs
+          name: JACK-AI-V5-Part-02-APKs
           path: app/build/outputs/apk/**/*.apk
           if-no-files-found: error
           retention-days: 14
