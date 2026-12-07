@@ -1,22 +1,20 @@
+
 package com.jackai.assistant
 
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.graphics.Color
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
@@ -29,11 +27,9 @@ class MainActivity : ComponentActivity() {
             val settings by repository.settings.collectAsState(
                 initial = JackSettings()
             )
-
             var showSettings by remember {
                 mutableStateOf(false)
             }
-
             val scope = rememberCoroutineScope()
 
             val colors = if (settings.darkTheme) {
@@ -72,101 +68,13 @@ class MainActivity : ComponentActivity() {
                         }
                     )
                 } else {
-                    HomeScreen(
+                    ChatScreen(
                         settings = settings,
-                        onSettings = {
-                            showSettings = true
-                        }
+                        onSettings = { showSettings = true }
                     )
                 }
             }
         }
-    }
-}
-
-@Composable
-fun HomeScreen(
-    settings: JackSettings,
-    onSettings: () -> Unit
-) {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(
-                Brush.verticalGradient(
-                    listOf(
-                        Color(0xFF101D46),
-                        Color(0xFF080D20),
-                        Color(0xFF030713)
-                    )
-                )
-            )
-            .padding(24.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                "JACK AI",
-                color = Color(0xFF36C9FF),
-                fontSize = 25.sp,
-                fontWeight = FontWeight.Bold
-            )
-
-            TextButton(onClick = onSettings) {
-                Text("SETTINGS", color = Color(0xFF36C9FF))
-            }
-        }
-
-        Spacer(Modifier.weight(1f))
-
-        Box(
-            modifier = Modifier
-                .size(145.dp)
-                .background(
-                    Brush.linearGradient(
-                        listOf(
-                            Color(0xFF087BFF),
-                            Color(0xFF19D9FF)
-                        )
-                    ),
-                    RoundedCornerShape(100.dp)
-                ),
-            contentAlignment = Alignment.Center
-        ) {
-            Text(
-                "J",
-                fontSize = 76.sp,
-                color = Color.White,
-                fontWeight = FontWeight.Bold
-            )
-        }
-
-        Spacer(Modifier.height(24.dp))
-
-        Text(
-            "Hello! I am JACK AI",
-            color = Color.White,
-            fontSize = 23.sp,
-            fontWeight = FontWeight.Bold
-        )
-
-        Spacer(Modifier.height(12.dp))
-
-        Text(
-            "Language: ${settings.language}",
-            color = Color.LightGray
-        )
-
-        Text(
-            "Personality: ${settings.personality}",
-            color = Color.LightGray
-        )
-
-        Spacer(Modifier.weight(1f))
     }
 }
 
@@ -234,7 +142,6 @@ fun SettingsScreen(
                 fontSize = 19.sp,
                 fontWeight = FontWeight.Bold
             )
-
             Spacer(Modifier.height(12.dp))
 
             ChoiceMenu(
@@ -257,7 +164,6 @@ fun SettingsScreen(
                 fontSize = 19.sp,
                 fontWeight = FontWeight.Bold
             )
-
             Spacer(Modifier.height(12.dp))
 
             ChoiceMenu(
@@ -281,12 +187,10 @@ fun SettingsScreen(
         Spacer(Modifier.height(24.dp))
 
         Text(
-            "Your settings are saved automatically.",
+            "Settings automatically save on this device.",
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             fontSize = 13.sp
         )
-
-        Spacer(Modifier.height(30.dp))
     }
 }
 
