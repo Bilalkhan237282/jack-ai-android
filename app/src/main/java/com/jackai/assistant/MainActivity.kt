@@ -11,25 +11,37 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.graphics.Color
 import kotlinx.coroutines.launch
+import java.util.UUID
+
+private enum class JackScreen {
+    CHAT, SETTINGS, HISTORY, MEMORY
+}
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
         val repository = SettingsRepository(applicationContext)
+        val localStore = JackLocalDataStore(applicationContext)
 
         setContent {
             val settings by repository.settings.collectAsState(
                 initial = JackSettings()
             )
-            var showSettings by remember {
-                mutableStateOf(false)
+
+            var currentScreen by remember {
+                mutableStateOf(JackScreen.CHAT)
             }
+
+            var activeChatId by remember {
+                mutableStateOf(UUID.randomUUID().toString())
+            }
+
             val scope = rememberCoroutineScope()
 
             val colors = if (settings.darkTheme) {
@@ -47,31 +59,77 @@ class MainActivity : ComponentActivity() {
             }
 
             MaterialTheme(colorScheme = colors) {
-                if (showSettings) {
-                    SettingsScreen(
-                        settings = settings,
-                        onBack = { showSettings = false },
-                        onThemeChange = {
-                            scope.launch {
-                                repository.setDarkTheme(it)
-                            }
-                        },
-                        onLanguageChange = {
-                            scope.launch {
-                                repository.setLanguage(it)
-                            }
-                        },
-                        onPersonalityChange = {
-                            scope.launch {
-                                repository.setPersonality(it)
-                            }
+                when (currentScreen) {
+                    JackScreen.CHAT -> {
+                        key(activeChatId) {
+                            ChatScreen(
+                                settings = settings,
+                                store = localStore,
+                                sessionId = activeChatId,
+                                onSettings = {
+                                    currentScreen = JackScreen.SETTINGS
+                                },
+                                onHistory = {
+                                    currentScreen = JackScreen.HISTORY
+                                },
+                                onNewChat = {
+                                    activeChatId = UUID.randomUUID().toString()
+                                }
+                            )
                         }
-                    )
-                } else {
-                    ChatScreen(
-                        settings = settings,
-                        onSettings = { showSettings = true }
-                    )
+                    }
+
+                    JackScreen.SETTINGS -> {
+                        SettingsScreen(
+                            settings = settings,
+                            onBack = {
+                                currentScreen = JackScreen.CHAT
+                            },
+                            onThemeChange = {
+                                scope.launch {
+                                    repository.setDarkTheme(it)
+                                }
+                            },
+                            onLanguageChange = {
+                                scope.launch {
+                                    repository.setLanguage(it)
+                                }
+                            },
+                            onPersonalityChange = {
+                                scope.launch {
+                                    repository.setPersonality(it)
+                                }
+                            },
+                            onHistory = {
+                                currentScreen = JackScreen.HISTORY
+                            },
+                            onMemory = {
+                                currentScreen = JackScreen.MEMORY
+                            }
+                        )
+                    }
+
+                    JackScreen.HISTORY -> {
+                        ChatHistoryScreen(
+                            store = localStore,
+                            onOpenChat = { id ->
+                                activeChatId = id
+                                currentScreen = JackScreen.CHAT
+                            },
+                            onBack = {
+                                currentScreen = JackScreen.CHAT
+                            }
+                        )
+                    }
+
+                    JackScreen.MEMORY -> {
+                        SmartMemoryScreen(
+                            store = localStore,
+                            onBack = {
+                                currentScreen = JackScreen.SETTINGS
+                            }
+                        )
+                    }
                 }
             }
         }
@@ -84,7 +142,9 @@ fun SettingsScreen(
     onBack: () -> Unit,
     onThemeChange: (Boolean) -> Unit,
     onLanguageChange: (String) -> Unit,
-    onPersonalityChange: (String) -> Unit
+    onPersonalityChange: (String) -> Unit,
+    onHistory: () -> Unit,
+    onMemory: () -> Unit
 ) {
     Column(
         modifier = Modifier
@@ -142,6 +202,7 @@ fun SettingsScreen(
                 fontSize = 19.sp,
                 fontWeight = FontWeight.Bold
             )
+
             Spacer(Modifier.height(12.dp))
 
             ChoiceMenu(
@@ -164,6 +225,7 @@ fun SettingsScreen(
                 fontSize = 19.sp,
                 fontWeight = FontWeight.Bold
             )
+
             Spacer(Modifier.height(12.dp))
 
             ChoiceMenu(
@@ -184,10 +246,36 @@ fun SettingsScreen(
             )
         }
 
+        Spacer(Modifier.height(16.dp))
+
+        SettingCard {
+            Text(
+                "Your Data",
+                fontSize = 19.sp,
+                fontWeight = FontWeight.Bold
+            )
+
+            Spacer(Modifier.height(8.dp))
+
+            Button(
+                onClick = onHistory,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text("Open Chat History")
+            }
+
+            OutlinedButton(
+                onClick = onMemory,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text("Open Smart Memory")
+            }
+        }
+
         Spacer(Modifier.height(24.dp))
 
         Text(
-            "Settings automatically save on this device.",
+            "Settings and saved chats are stored on this device.",
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             fontSize = 13.sp
         )
