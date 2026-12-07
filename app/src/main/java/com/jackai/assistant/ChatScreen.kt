@@ -1,6 +1,8 @@
 
 package com.jackai.assistant
 
+import android.os.Handler
+import android.os.Looper
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -27,15 +29,34 @@ import kotlinx.coroutines.launch
 @Composable
 fun ChatScreen(
     settings: JackSettings,
-    onSettings: () -> Unit
+    store: JackLocalDataStore,
+    sessionId: String,
+    onSettings: () -> Unit,
+    onHistory: () -> Unit,
+    onNewChat: () -> Unit
 ) {
-    val messages = remember { mutableStateListOf<JackChatMessage>() }
-    var input by remember { mutableStateOf("") }
-    var loading by remember { mutableStateOf(false) }
-    var errorMessage by remember { mutableStateOf("") }
+    val messages = remember(sessionId) {
+        mutableStateListOf<JackChatMessage>().apply {
+            addAll(store.loadChat(sessionId))
+        }
+    }
+
+    var input by remember(sessionId) { mutableStateOf("") }
+    var loading by remember(sessionId) { mutableStateOf(false) }
+    var errorMessage by remember(sessionId) { mutableStateOf("") }
 
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
+    val mainHandler = remember { Handler(Looper.getMainLooper()) }
+
+    fun saveCurrentChat() {
+        val savedMessages = messages.filter {
+            it.content.isNotBlank()
+        }
+        if (savedMessages.isNotEmpty()) {
+            store.saveChat(sessionId, savedMessages)
+        }
+    }
 
     fun sendMessage() {
         val userText = input.trim()
@@ -49,6 +70,8 @@ fun ChatScreen(
 
         messages.add(JackChatMessage("user", userText))
         messages.add(JackChatMessage("assistant", ""))
+        saveCurrentChat()
+
         val assistantIndex = messages.lastIndex
         loading = true
 
@@ -60,38 +83,37 @@ fun ChatScreen(
             messages = historyForApi,
             personality = settings.personality,
             onDelta = { delta ->
-                (android.os.Looper.getMainLooper()).let {
-                    android.os.Handler(it).post {
-                        if (assistantIndex < messages.size) {
-                            val old = messages[assistantIndex]
-                            messages[assistantIndex] =
-                                old.copy(content = old.content + delta)
-                        }
+                mainHandler.post {
+                    if (assistantIndex < messages.size) {
+                        val old = messages[assistantIndex]
+                        messages[assistantIndex] = old.copy(
+                            content = old.content + delta
+                        )
+                        saveCurrentChat()
                     }
                 }
             },
             onError = { error ->
-                android.os.Handler(
-                    android.os.Looper.getMainLooper()
-                ).post {
+                mainHandler.post {
                     errorMessage = error
                     loading = false
+
                     if (assistantIndex < messages.size &&
                         messages[assistantIndex].content.isBlank()
                     ) {
-                        messages[assistantIndex] =
-                            JackChatMessage(
-                                "assistant",
-                                "Reply nahi aa saka. Dobara try karo."
-                            )
+                        messages[assistantIndex] = JackChatMessage(
+                            "assistant",
+                            "Reply nahi aa saka. Dobara try karo."
+                        )
                     }
+
+                    saveCurrentChat()
                 }
             },
             onComplete = {
-                android.os.Handler(
-                    android.os.Looper.getMainLooper()
-                ).post {
+                mainHandler.post {
                     loading = false
+                    saveCurrentChat()
                 }
             }
         )
@@ -113,26 +135,36 @@ fun ChatScreen(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 18.dp, vertical = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                JackOrb(size = 42)
-                Spacer(Modifier.width(10.dp))
-                Column {
-                    Text(
-                        "JACK AI",
-                        color = Color(0xFF36C9FF),
-                        fontSize = 21.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Text(
-                        settings.personality,
-                        color = Color.LightGray,
-                        fontSize = 12.sp
-                    )
-                }
+            JackOrb(size = 40)
+
+            Spacer(Modifier.width(9.dp))
+
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    "JACK AI",
+                    color = Color(0xFF36C9FF),
+                    fontSize = 20.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    settings.personality,
+                    color = Color.LightGray,
+                    fontSize = 11.sp
+                )
+            }
+
+            TextButton(onClick = onHistory) {
+                Text("HISTORY", color = Color(0xFF36C9FF))
+            }
+
+            TextButton(
+                onClick = onNewChat,
+                enabled = !loading
+            ) {
+                Text("NEW", color = Color(0xFF36C9FF))
             }
 
             TextButton(onClick = onSettings) {
@@ -152,14 +184,18 @@ fun ChatScreen(
                 verticalArrangement = Arrangement.Center
             ) {
                 JackOrb(size = 112)
+
                 Spacer(Modifier.height(22.dp))
+
                 Text(
                     "Hello! I am JACK AI",
                     color = Color.White,
                     fontSize = 24.sp,
                     fontWeight = FontWeight.Bold
                 )
+
                 Spacer(Modifier.height(8.dp))
+
                 Text(
                     "Aaj main aapki kya help kar sakta hoon?",
                     color = Color.LightGray
@@ -203,8 +239,13 @@ fun ChatScreen(
                     strokeWidth = 2.dp,
                     color = Color(0xFF36C9FF)
                 )
+
                 Spacer(Modifier.width(8.dp))
-                Text("JACK soch raha hai...", color = Color.LightGray)
+
+                Text(
+                    "JACK soch raha hai...",
+                    color = Color.LightGray
+                )
             }
         }
 
