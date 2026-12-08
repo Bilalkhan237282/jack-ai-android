@@ -41,18 +41,29 @@ fun ChatScreen(
         }
     }
 
-    var input by remember(sessionId) { mutableStateOf("") }
-    var loading by remember(sessionId) { mutableStateOf(false) }
-    var errorMessage by remember(sessionId) { mutableStateOf("") }
+    var input by remember(sessionId) {
+        mutableStateOf("")
+    }
+
+    var loading by remember(sessionId) {
+        mutableStateOf(false)
+    }
+
+    var errorMessage by remember(sessionId) {
+        mutableStateOf("")
+    }
 
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
-    val mainHandler = remember { Handler(Looper.getMainLooper()) }
+    val mainHandler = remember {
+        Handler(Looper.getMainLooper())
+    }
 
     fun saveCurrentChat() {
         val savedMessages = messages.filter {
             it.content.isNotBlank()
         }
+
         if (savedMessages.isNotEmpty()) {
             store.saveChat(sessionId, savedMessages)
         }
@@ -60,6 +71,7 @@ fun ChatScreen(
 
     fun sendMessage() {
         val userText = input.trim()
+
         if (userText.isEmpty() || loading) return
 
         errorMessage = ""
@@ -70,10 +82,23 @@ fun ChatScreen(
 
         messages.add(JackChatMessage("user", userText))
         messages.add(JackChatMessage("assistant", ""))
+
         saveCurrentChat()
 
         val assistantIndex = messages.lastIndex
         loading = true
+
+        // Read the latest memory setting at send time.
+        val memoryEnabled = store.isMemoryEnabled()
+
+        // Only send memories when the feature is enabled.
+        val approvedMemories = if (memoryEnabled) {
+            store.loadMemories()
+                .take(10)
+                .map { it.text }
+        } else {
+            emptyList()
+        }
 
         scope.launch {
             listState.animateScrollToItem(messages.lastIndex)
@@ -82,34 +107,43 @@ fun ChatScreen(
         JackChatApi.streamReply(
             messages = historyForApi,
             personality = settings.personality,
+            smartMemoryEnabled = memoryEnabled,
+            smartMemories = approvedMemories,
+
             onDelta = { delta ->
                 mainHandler.post {
                     if (assistantIndex < messages.size) {
                         val old = messages[assistantIndex]
+
                         messages[assistantIndex] = old.copy(
                             content = old.content + delta
                         )
+
                         saveCurrentChat()
                     }
                 }
             },
+
             onError = { error ->
                 mainHandler.post {
                     errorMessage = error
                     loading = false
 
-                    if (assistantIndex < messages.size &&
+                    if (
+                        assistantIndex < messages.size &&
                         messages[assistantIndex].content.isBlank()
                     ) {
-                        messages[assistantIndex] = JackChatMessage(
-                            "assistant",
-                            "Reply nahi aa saka. Dobara try karo."
-                        )
+                        messages[assistantIndex] =
+                            JackChatMessage(
+                                "assistant",
+                                "Reply nahi aa saka. Dobara try karo."
+                            )
                     }
 
                     saveCurrentChat()
                 }
             },
+
             onComplete = {
                 mainHandler.post {
                     loading = false
@@ -132,12 +166,14 @@ fun ChatScreen(
                 )
             )
     ) {
+
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 12.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
+
             JackOrb(size = 40)
 
             Spacer(Modifier.width(9.dp))
@@ -149,6 +185,7 @@ fun ChatScreen(
                     fontSize = 20.sp,
                     fontWeight = FontWeight.Bold
                 )
+
                 Text(
                     settings.personality,
                     color = Color.LightGray,
@@ -172,9 +209,12 @@ fun ChatScreen(
             }
         }
 
-        HorizontalDivider(color = Color(0xFF24345C))
+        HorizontalDivider(
+            color = Color(0xFF24345C)
+        )
 
         if (messages.isEmpty()) {
+
             Column(
                 modifier = Modifier
                     .weight(1f)
@@ -183,6 +223,7 @@ fun ChatScreen(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center
             ) {
+
                 JackOrb(size = 112)
 
                 Spacer(Modifier.height(22.dp))
@@ -201,7 +242,9 @@ fun ChatScreen(
                     color = Color.LightGray
                 )
             }
+
         } else {
+
             LazyColumn(
                 modifier = Modifier
                     .weight(1f)
@@ -211,6 +254,7 @@ fun ChatScreen(
                 contentPadding = PaddingValues(vertical = 14.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
+
                 itemsIndexed(messages) { _, message ->
                     MessageBubble(message)
                 }
@@ -227,6 +271,7 @@ fun ChatScreen(
         }
 
         if (loading) {
+
             Row(
                 modifier = Modifier.padding(
                     start = 18.dp,
@@ -234,6 +279,7 @@ fun ChatScreen(
                 ),
                 verticalAlignment = Alignment.CenterVertically
             ) {
+
                 CircularProgressIndicator(
                     modifier = Modifier.size(15.dp),
                     strokeWidth = 2.dp,
@@ -256,6 +302,7 @@ fun ChatScreen(
                 .padding(10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
+
             OutlinedTextField(
                 value = input,
                 onValueChange = { input = it },
@@ -293,6 +340,7 @@ fun ChatScreen(
                         CircleShape
                     )
             ) {
+
                 Icon(
                     Icons.Default.Send,
                     contentDescription = "Send",
@@ -315,6 +363,7 @@ private fun MessageBubble(message: JackChatMessage) {
             Arrangement.Start
         }
     ) {
+
         Surface(
             color = if (isUser) {
                 Color(0xFF075CB8)
@@ -324,6 +373,7 @@ private fun MessageBubble(message: JackChatMessage) {
             shape = RoundedCornerShape(18.dp),
             modifier = Modifier.widthIn(max = 310.dp)
         ) {
+
             Text(
                 text = message.content.ifBlank { "..." },
                 color = Color.White,
@@ -353,6 +403,7 @@ fun JackOrb(size: Int) {
             ),
         contentAlignment = Alignment.Center
     ) {
+
         Text(
             "J",
             color = Color.White,
