@@ -19,7 +19,7 @@ import kotlinx.coroutines.launch
 import java.util.UUID
 
 private enum class JackScreen {
-    CHAT, SETTINGS, HISTORY, MEMORY
+    CHAT, SETTINGS, HISTORY, MEMORY, VOICE
 }
 
 class MainActivity : ComponentActivity() {
@@ -60,6 +60,7 @@ class MainActivity : ComponentActivity() {
 
             MaterialTheme(colorScheme = colors) {
                 when (currentScreen) {
+
                     JackScreen.CHAT -> {
                         key(activeChatId) {
                             ChatScreen(
@@ -73,7 +74,8 @@ class MainActivity : ComponentActivity() {
                                     currentScreen = JackScreen.HISTORY
                                 },
                                 onNewChat = {
-                                    activeChatId = UUID.randomUUID().toString()
+                                    activeChatId =
+                                        UUID.randomUUID().toString()
                                 }
                             )
                         }
@@ -105,6 +107,9 @@ class MainActivity : ComponentActivity() {
                             },
                             onMemory = {
                                 currentScreen = JackScreen.MEMORY
+                            },
+                            onVoice = {
+                                currentScreen = JackScreen.VOICE
                             }
                         )
                     }
@@ -130,6 +135,16 @@ class MainActivity : ComponentActivity() {
                             }
                         )
                     }
+
+                    JackScreen.VOICE -> {
+                        VoiceAssistantScreen(
+                            settings = settings,
+                            store = localStore,
+                            onBack = {
+                                currentScreen = JackScreen.SETTINGS
+                            }
+                        )
+                    }
                 }
             }
         }
@@ -144,7 +159,8 @@ fun SettingsScreen(
     onLanguageChange: (String) -> Unit,
     onPersonalityChange: (String) -> Unit,
     onHistory: () -> Unit,
-    onMemory: () -> Unit
+    onMemory: () -> Unit,
+    onVoice: () -> Unit
 ) {
     Column(
         modifier = Modifier
@@ -244,6 +260,33 @@ fun SettingsScreen(
                 ),
                 onSelect = onPersonalityChange
             )
+        }
+
+        Spacer(Modifier.height(16.dp))
+
+        SettingCard {
+            Text(
+                "Voice Assistant",
+                fontSize = 19.sp,
+                fontWeight = FontWeight.Bold
+            )
+
+            Spacer(Modifier.height(8.dp))
+
+            Text(
+                "JACK se bol kar baat karein aur jawab awaaz mein sunein.",
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                fontSize = 13.sp
+            )
+
+            Spacer(Modifier.height(10.dp))
+
+            Button(
+                onClick = onVoice,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text("Open JACK Voice Assistant")
+            }
         }
 
         Spacer(Modifier.height(16.dp))
