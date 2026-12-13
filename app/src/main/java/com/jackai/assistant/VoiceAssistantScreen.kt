@@ -98,7 +98,9 @@ fun VoiceAssistantScreen(
         val memoryEnabled = store.isMemoryEnabled()
         val memories = if (memoryEnabled) {
             store.loadMemories().take(10).map { it.text }
-        } else emptyList()
+        } else {
+            emptyList()
+        }
 
         val apiMessages = messages.toList() +
             JackChatMessage("user", clean)
@@ -159,9 +161,9 @@ fun VoiceAssistantScreen(
         )
     }
 
-    val askLatest = rememberUpdatedState<(String) -> Unit> {
-        spoken -> askJack(spoken)
-    }
+    val askLatest by rememberUpdatedState(
+        newValue = { spoken: String -> askJack(spoken) }
+    )
 
     val permissionLauncher =
         rememberLauncherForActivityResult(
@@ -338,7 +340,7 @@ fun VoiceAssistantScreen(
                         ?.firstOrNull()
 
                     if (!spoken.isNullOrBlank()) {
-                        askLatest.value(spoken)
+                        askLatest(spoken)
                     } else {
                         status = "Kuch sunai nahi diya."
                     }
@@ -395,14 +397,10 @@ fun VoiceAssistantScreen(
     }
 
     fun stopBackgroundVoice() {
-        val stopIntent = Intent(
-            context,
-            VoiceForegroundService::class.java
-        ).apply {
-            action = VoiceForegroundService.ACTION_STOP
-        }
+        context.stopService(
+            Intent(context, VoiceForegroundService::class.java)
+        )
 
-        context.startService(stopIntent)
         backgroundVoiceActive = false
         status = "Background voice band kar di gayi."
     }
