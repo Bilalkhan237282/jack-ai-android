@@ -30,6 +30,7 @@ fun WebsiteForgeScreen(
     onBack: () -> Unit
 ) {
     val clipboard = LocalClipboardManager.current
+
     val mainHandler = remember {
         Handler(Looper.getMainLooper())
     }
@@ -126,7 +127,6 @@ fun WebsiteForgeScreen(
                         personality = settings.personality,
                         smartMemoryEnabled = false,
                         smartMemories = emptyList(),
-
                         onDelta = { delta ->
                             buffer.append(delta)
                             val current = buffer.toString()
@@ -135,14 +135,12 @@ fun WebsiteForgeScreen(
                                 html = current
                             }
                         },
-
                         onError = { message ->
                             mainHandler.post {
                                 error = message
                                 loading = false
                             }
                         },
-
                         onComplete = {
                             mainHandler.post {
                                 html = buffer.toString()
@@ -161,8 +159,11 @@ fun WebsiteForgeScreen(
             modifier = Modifier.fillMaxWidth()
         ) {
             Text(
-                if (loading) "JACK website bana raha hai..."
-                else "Generate Website"
+                if (loading) {
+                    "JACK website bana raha hai..."
+                } else {
+                    "Generate Website"
+                }
             )
         }
 
@@ -229,11 +230,13 @@ fun WebsiteForgeScreen(
                             webViewClient = WebViewClient()
                             webChromeClient = WebChromeClient()
 
-                            settings.javaScriptEnabled = true
-                            settings.allowFileAccess = false
-                            settings.allowContentAccess = false
-                            settings.blockNetworkLoads = true
-                            settings.domStorageEnabled = false
+                            this.settings.apply {
+                                javaScriptEnabled = true
+                                allowFileAccess = false
+                                allowContentAccess = false
+                                blockNetworkLoads = true
+                                domStorageEnabled = false
+                            }
 
                             setBackgroundColor(
                                 android.graphics.Color.WHITE
