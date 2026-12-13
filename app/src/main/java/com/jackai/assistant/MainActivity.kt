@@ -19,7 +19,7 @@ import kotlinx.coroutines.launch
 import java.util.UUID
 
 private enum class JackScreen {
-    CHAT, SETTINGS, HISTORY, MEMORY, VOICE
+    CHAT, SETTINGS, HISTORY, MEMORY, VOICE, PHONE
 }
 
 class MainActivity : ComponentActivity() {
@@ -110,6 +110,9 @@ class MainActivity : ComponentActivity() {
                             },
                             onVoice = {
                                 currentScreen = JackScreen.VOICE
+                            },
+                            onPhone = {
+                                currentScreen = JackScreen.PHONE
                             }
                         )
                     }
@@ -145,6 +148,14 @@ class MainActivity : ComponentActivity() {
                             }
                         )
                     }
+
+                    JackScreen.PHONE -> {
+                        PhoneControlsScreen(
+                            onBack = {
+                                currentScreen = JackScreen.SETTINGS
+                            }
+                        )
+                    }
                 }
             }
         }
@@ -160,7 +171,8 @@ fun SettingsScreen(
     onPersonalityChange: (String) -> Unit,
     onHistory: () -> Unit,
     onMemory: () -> Unit,
-    onVoice: () -> Unit
+    onVoice: () -> Unit,
+    onPhone: () -> Unit
 ) {
     Column(
         modifier = Modifier
@@ -286,6 +298,33 @@ fun SettingsScreen(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Text("Open JACK Voice Assistant")
+            }
+        }
+
+        Spacer(Modifier.height(16.dp))
+
+        SettingCard {
+            Text(
+                "Phone Controls",
+                fontSize = 19.sp,
+                fontWeight = FontWeight.Bold
+            )
+
+            Spacer(Modifier.height(8.dp))
+
+            Text(
+                "WhatsApp, YouTube, Camera aur Phone Settings open karein.",
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                fontSize = 13.sp
+            )
+
+            Spacer(Modifier.height(10.dp))
+
+            Button(
+                onClick = onPhone,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text("Open Phone Controls")
             }
         }
 
