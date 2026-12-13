@@ -222,7 +222,6 @@ class VoiceForegroundService : Service() {
                 object : RecognitionListener {
                     override fun onReadyForSpeech(params: android.os.Bundle?) {
                         isListening = true
-                        retryCount = 0
                         retryScheduled = false
                         updateNotificationText("Listening for your voice")
                     }
@@ -249,7 +248,6 @@ class VoiceForegroundService : Service() {
 
                     override fun onResults(results: android.os.Bundle?) {
                         isListening = false
-                        retryCount = 0
 
                         val spoken = results
                             ?.getStringArrayList(
@@ -259,6 +257,7 @@ class VoiceForegroundService : Service() {
                             ?.trim()
 
                         if (!spoken.isNullOrBlank()) {
+                            retryCount = 0
                             askJack(spoken)
                         } else {
                             restartListening()
