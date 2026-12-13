@@ -19,7 +19,7 @@ import kotlinx.coroutines.launch
 import java.util.UUID
 
 private enum class JackScreen {
-    CHAT, SETTINGS, HISTORY, MEMORY, VOICE, PHONE
+    CHAT, SETTINGS, HISTORY, MEMORY, VOICE, PHONE, PDF
 }
 
 class MainActivity : ComponentActivity() {
@@ -113,6 +113,9 @@ class MainActivity : ComponentActivity() {
                             },
                             onPhone = {
                                 currentScreen = JackScreen.PHONE
+                            },
+                            onPdf = {
+                                currentScreen = JackScreen.PDF
                             }
                         )
                     }
@@ -156,6 +159,15 @@ class MainActivity : ComponentActivity() {
                             }
                         )
                     }
+
+                    JackScreen.PDF -> {
+                        PdfReaderScreen(
+                            settings = settings,
+                            onBack = {
+                                currentScreen = JackScreen.SETTINGS
+                            }
+                        )
+                    }
                 }
             }
         }
@@ -172,7 +184,8 @@ fun SettingsScreen(
     onHistory: () -> Unit,
     onMemory: () -> Unit,
     onVoice: () -> Unit,
-    onPhone: () -> Unit
+    onPhone: () -> Unit,
+    onPdf: () -> Unit
 ) {
     Column(
         modifier = Modifier
@@ -325,6 +338,33 @@ fun SettingsScreen(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Text("Open Phone Controls")
+            }
+        }
+
+        Spacer(Modifier.height(16.dp))
+
+        SettingCard {
+            Text(
+                "PDF Reader",
+                fontSize = 19.sp,
+                fontWeight = FontWeight.Bold
+            )
+
+            Spacer(Modifier.height(8.dp))
+
+            Text(
+                "PDF documents read karein, summary lein aur JACK se sawalat poochhein.",
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                fontSize = 13.sp
+            )
+
+            Spacer(Modifier.height(10.dp))
+
+            Button(
+                onClick = onPdf,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text("Open JACK PDF Reader")
             }
         }
 
