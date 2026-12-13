@@ -47,16 +47,20 @@ fun ChatScreen(
             addAll(store.loadChat(sessionId))
         }
     }
+
     var input by remember(sessionId) { mutableStateOf("") }
     var loading by remember(sessionId) { mutableStateOf(false) }
     var errorMessage by remember(sessionId) { mutableStateOf("") }
+
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
     val mainHandler = remember { Handler(Looper.getMainLooper()) }
 
     fun saveCurrentChat() {
         val savedMessages = messages.filter { it.content.isNotBlank() }
-        if (savedMessages.isNotEmpty()) store.saveChat(sessionId, savedMessages)
+        if (savedMessages.isNotEmpty()) {
+            store.saveChat(sessionId, savedMessages)
+        }
     }
 
     fun sendMessage() {
@@ -65,19 +69,28 @@ fun ChatScreen(
 
         errorMessage = ""
         input = ""
-        val historyForApi = messages.toList() + JackChatMessage("user", userText)
+
+        val historyForApi =
+            messages.toList() + JackChatMessage("user", userText)
+
         messages.add(JackChatMessage("user", userText))
         messages.add(JackChatMessage("assistant", ""))
+
         saveCurrentChat()
 
         val assistantIndex = messages.lastIndex
         loading = true
+
         val memoryEnabled = store.isMemoryEnabled()
         val approvedMemories = if (memoryEnabled) {
             store.loadMemories().take(10).map { it.text }
-        } else emptyList()
+        } else {
+            emptyList()
+        }
 
-        scope.launch { listState.animateScrollToItem(messages.lastIndex) }
+        scope.launch {
+            listState.animateScrollToItem(messages.lastIndex)
+        }
 
         JackChatApi.streamReply(
             messages = historyForApi,
@@ -85,21 +98,26 @@ fun ChatScreen(
             replyLanguage = settings.language,
             smartMemoryEnabled = memoryEnabled,
             smartMemories = approvedMemories,
+
             onDelta = { delta ->
                 mainHandler.post {
                     if (assistantIndex < messages.size) {
-                        messages[assistantIndex] = messages[assistantIndex].copy(
-                            content = messages[assistantIndex].content + delta
-                        )
+                        messages[assistantIndex] =
+                            messages[assistantIndex].copy(
+                                content = messages[assistantIndex].content + delta
+                            )
                         saveCurrentChat()
                     }
                 }
             },
+
             onError = { error ->
                 mainHandler.post {
                     errorMessage = error
                     loading = false
-                    if (assistantIndex < messages.size &&
+
+                    if (
+                        assistantIndex < messages.size &&
                         messages[assistantIndex].content.isBlank()
                     ) {
                         messages[assistantIndex] = JackChatMessage(
@@ -107,9 +125,11 @@ fun ChatScreen(
                             "Reply nahi aa saka. Dobara try karo."
                         )
                     }
+
                     saveCurrentChat()
                 }
             },
+
             onComplete = {
                 mainHandler.post {
                     loading = false
@@ -120,63 +140,138 @@ fun ChatScreen(
     }
 
     Column(
-        modifier = Modifier.fillMaxSize().background(
-            Brush.verticalGradient(
-                listOf(Color(0xFF101D46), Color(0xFF080D20), Color(0xFF030713))
+        modifier = Modifier
+            .fillMaxSize()
+            .background(
+                Brush.verticalGradient(
+                    listOf(
+                        Color(0xFF101D46),
+                        Color(0xFF080D20),
+                        Color(0xFF030713)
+                    )
+                )
             )
-        )
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             JackOrb(size = 40)
+
             Spacer(Modifier.width(9.dp))
+
             Column(Modifier.weight(1f)) {
-                Text("JACK AI", color = Color(0xFF36C9FF), fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                Text("${settings.personality} • ${settings.language}", color = Color.LightGray, fontSize = 11.sp)
+                Text(
+                    "JACK AI",
+                    color = Color(0xFF36C9FF),
+                    fontSize = 20.sp,
+                    fontWeight = FontWeight.Bold
+                )
+
+                Text(
+                    "${settings.personality} • ${settings.language}",
+                    color = Color.LightGray,
+                    fontSize = 11.sp
+                )
             }
-            TextButton(onClick = onHistory) { Text("HISTORY", color = Color(0xFF36C9FF)) }
-            TextButton(onClick = onNewChat, enabled = !loading) { Text("NEW", color = Color(0xFF36C9FF)) }
-            TextButton(onClick = onSettings) { Text("SETTINGS", color = Color(0xFF36C9FF)) }
+
+            TextButton(onClick = onHistory) {
+                Text("HISTORY", color = Color(0xFF36C9FF))
+            }
+
+            TextButton(
+                onClick = onNewChat,
+                enabled = !loading
+            ) {
+                Text("NEW", color = Color(0xFF36C9FF))
+            }
+
+            TextButton(onClick = onSettings) {
+                Text("SETTINGS", color = Color(0xFF36C9FF))
+            }
         }
+
         HorizontalDivider(color = Color(0xFF24345C))
 
         if (messages.isEmpty()) {
             Column(
-                modifier = Modifier.weight(1f).fillMaxWidth().padding(24.dp),
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .padding(24.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center
             ) {
                 JackOrb(size = 112)
+
                 Spacer(Modifier.height(22.dp))
-                Text("Hello! I am JACK AI", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+
+                Text(
+                    "Hello! I am JACK AI",
+                    color = Color.White,
+                    fontSize = 24.sp,
+                    fontWeight = FontWeight.Bold
+                )
+
                 Spacer(Modifier.height(8.dp))
-                Text("Aaj main aapki kya help kar sakta hoon?", color = Color.LightGray)
+
+                Text(
+                    "Aaj main aapki kya help kar sakta hoon?",
+                    color = Color.LightGray
+                )
             }
         } else {
             LazyColumn(
-                modifier = Modifier.weight(1f).fillMaxWidth().padding(horizontal = 12.dp),
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp),
                 state = listState,
                 contentPadding = PaddingValues(vertical = 14.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                itemsIndexed(messages) { _, message -> MessageBubble(message) }
+                itemsIndexed(messages) { _, message ->
+                    MessageBubble(message)
+                }
             }
         }
 
         if (errorMessage.isNotBlank()) {
-            Text(errorMessage, color = Color(0xFFFF8A80), fontSize = 12.sp, modifier = Modifier.padding(horizontal = 16.dp))
+            Text(
+                errorMessage,
+                color = Color(0xFFFF8A80),
+                fontSize = 12.sp,
+                modifier = Modifier.padding(horizontal = 16.dp)
+            )
         }
+
         if (loading) {
-            Row(Modifier.padding(start = 18.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                CircularProgressIndicator(Modifier.size(15.dp), strokeWidth = 2.dp, color = Color(0xFF36C9FF))
+            Row(
+                Modifier.padding(start = 18.dp, bottom = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                CircularProgressIndicator(
+                    Modifier.size(15.dp),
+                    strokeWidth = 2.dp,
+                    color = Color(0xFF36C9FF)
+                )
+
                 Spacer(Modifier.width(8.dp))
-                Text("JACK soch raha hai...", color = Color.LightGray)
+
+                Text(
+                    "JACK soch raha hai...",
+                    color = Color.LightGray
+                )
             }
         }
+
         Row(
-            modifier = Modifier.fillMaxWidth().background(Color(0xFF111A35)).padding(10.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(Color(0xFF111A35))
+                .padding(10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             OutlinedTextField(
@@ -187,8 +282,12 @@ fun ChatScreen(
                 shape = RoundedCornerShape(24.dp),
                 maxLines = 4,
                 enabled = !loading,
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-                keyboardActions = KeyboardActions(onSend = { sendMessage() }),
+                keyboardOptions = KeyboardOptions(
+                    imeAction = ImeAction.Send
+                ),
+                keyboardActions = KeyboardActions(
+                    onSend = { sendMessage() }
+                ),
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedTextColor = Color.White,
                     unfocusedTextColor = Color.White,
@@ -197,13 +296,21 @@ fun ChatScreen(
                     cursorColor = Color(0xFF36C9FF)
                 )
             )
+
             Spacer(Modifier.width(8.dp))
+
             IconButton(
                 onClick = { sendMessage() },
                 enabled = input.isNotBlank() && !loading,
-                modifier = Modifier.size(48.dp).background(Color(0xFF087BFF), CircleShape)
+                modifier = Modifier
+                    .size(48.dp)
+                    .background(Color(0xFF087BFF), CircleShape)
             ) {
-                Icon(Icons.Default.Send, contentDescription = "Send", tint = Color.White)
+                Icon(
+                    Icons.Default.Send,
+                    contentDescription = "Send",
+                    tint = Color.White
+                )
             }
         }
     }
@@ -212,71 +319,170 @@ fun ChatScreen(
 @Composable
 private fun MessageBubble(message: JackChatMessage) {
     val isUser = message.role == "user"
+
     Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = if (isUser) Arrangement.End else Arrangement.Start
+        horizontalArrangement = if (isUser) {
+            Arrangement.End
+        } else {
+            Arrangement.Start
+        }
     ) {
         Surface(
-            color = if (isUser) Color(0xFF075CB8) else Color(0xFF17264A),
+            color = if (isUser) {
+                Color(0xFF075CB8)
+            } else {
+                Color(0xFF17264A)
+            },
             shape = RoundedCornerShape(18.dp),
             modifier = Modifier.widthIn(max = 310.dp)
         ) {
             if (message.content.isBlank()) {
-                Text("...", color = Color.White, modifier = Modifier.padding(15.dp))
+                Text(
+                    "...",
+                    color = Color.White,
+                    modifier = Modifier.padding(15.dp)
+                )
             } else {
-                MarkdownMessage(message.content, Modifier.padding(horizontal = 15.dp, vertical = 12.dp))
+                MarkdownMessage(
+                    message.content,
+                    Modifier.padding(
+                        horizontal = 15.dp,
+                        vertical = 12.dp
+                    )
+                )
             }
         }
     }
 }
 
 @Composable
-private fun MarkdownMessage(text: String, modifier: Modifier = Modifier) {
+private fun MarkdownMessage(
+    text: String,
+    modifier: Modifier = Modifier
+) {
     Column(modifier = modifier) {
         val lines = text.split("\n")
         var index = 0
+
         while (index < lines.size) {
             val trimmed = lines[index].trim()
 
             if (trimmed.startsWith("```")) {
                 index++
+
                 val codeLines = mutableListOf<String>()
-                while (index < lines.size && !lines[index].trim().startsWith("```")) {
+
+                while (
+                    index < lines.size &&
+                    !lines[index].trim().startsWith("```")
+                ) {
                     codeLines.add(lines[index])
                     index++
                 }
-                if (index < lines.size) index++
-                CodeBlockView(codeLines.joinToString("\\n"))
+
+                if (index < lines.size) {
+                    index++
+                }
+
+                CodeBlockView(codeLines.joinToString("\n"))
+
                 Spacer(Modifier.height(8.dp))
                 continue
             }
 
             when {
-                trimmed.isBlank() -> Spacer(Modifier.height(5.dp))
-                trimmed.startsWith("### ") -> MarkdownText(trimmed.removePrefix("### "), 16, true)
-                trimmed.startsWith("## ") -> MarkdownText(trimmed.removePrefix("## "), 18, true)
-                trimmed.startsWith("# ") -> MarkdownText(trimmed.removePrefix("# "), 21, true)
-                trimmed.startsWith("> ") -> Row(verticalAlignment = Alignment.Top) {
-                    Box(Modifier.width(3.dp).height(22.dp).background(Color(0xFF36C9FF)))
-                    Spacer(Modifier.width(8.dp))
-                    MarkdownText(trimmed.removePrefix("> "), italic = true, color = Color(0xFFB9DDF5))
+                trimmed.isBlank() -> {
+                    Spacer(Modifier.height(5.dp))
                 }
-                trimmed.startsWith("- ") || trimmed.startsWith("* ") || trimmed.startsWith("• ") ->
+
+                trimmed.startsWith("### ") -> {
+                    MarkdownText(
+                        trimmed.removePrefix("### "),
+                        16,
+                        true
+                    )
+                }
+
+                trimmed.startsWith("## ") -> {
+                    MarkdownText(
+                        trimmed.removePrefix("## "),
+                        18,
+                        true
+                    )
+                }
+
+                trimmed.startsWith("# ") -> {
+                    MarkdownText(
+                        trimmed.removePrefix("# "),
+                        21,
+                        true
+                    )
+                }
+
+                trimmed.startsWith("> ") -> {
                     Row(verticalAlignment = Alignment.Top) {
-                        Text("•", color = Color(0xFF36C9FF), fontSize = 16.sp)
+                        Box(
+                            Modifier
+                                .width(3.dp)
+                                .height(22.dp)
+                                .background(Color(0xFF36C9FF))
+                        )
+
                         Spacer(Modifier.width(8.dp))
-                        Box(Modifier.weight(1f)) { MarkdownText(trimmed.drop(2)) }
+
+                        MarkdownText(
+                            trimmed.removePrefix("> "),
+                            italic = true,
+                            color = Color(0xFFB9DDF5)
+                        )
                     }
+                }
+
+                trimmed.startsWith("- ") ||
+                trimmed.startsWith("* ") ||
+                trimmed.startsWith("• ") -> {
+                    Row(verticalAlignment = Alignment.Top) {
+                        Text(
+                            "•",
+                            color = Color(0xFF36C9FF),
+                            fontSize = 16.sp
+                        )
+
+                        Spacer(Modifier.width(8.dp))
+
+                        Box(Modifier.weight(1f)) {
+                            MarkdownText(trimmed.drop(2))
+                        }
+                    }
+                }
+
                 Regex("""^\d+[.)]\s+""").containsMatchIn(trimmed) -> {
-                    val number = Regex("""^\d+[.)]""").find(trimmed)?.value ?: "1."
+                    val number =
+                        Regex("""^\d+[.)]""").find(trimmed)?.value ?: "1."
+
                     Row(verticalAlignment = Alignment.Top) {
-                        Text(number, color = Color(0xFF36C9FF), fontWeight = FontWeight.Bold)
+                        Text(
+                            number,
+                            color = Color(0xFF36C9FF),
+                            fontWeight = FontWeight.Bold
+                        )
+
                         Spacer(Modifier.width(8.dp))
-                        Box(Modifier.weight(1f)) { MarkdownText(trimmed.removePrefix(number).trim()) }
+
+                        Box(Modifier.weight(1f)) {
+                            MarkdownText(
+                                trimmed.removePrefix(number).trim()
+                            )
+                        }
                     }
                 }
-                else -> MarkdownText(trimmed)
+
+                else -> {
+                    MarkdownText(trimmed)
+                }
             }
+
             index++
         }
     }
@@ -291,21 +497,33 @@ private fun MarkdownText(
     color: Color = Color.White
 ) {
     val pattern = Regex("""(\*\*.+?\*\*|\*.+?\*|`[^`]+`)""")
+
     val annotated = remember(text, bold, italic, color) {
         androidx.compose.ui.text.buildAnnotatedString {
             var lastIndex = 0
+
             pattern.findAll(text).forEach { match ->
                 append(text.substring(lastIndex, match.range.first))
+
                 val token = match.value
+
                 when {
                     token.startsWith("**") && token.endsWith("**") ->
-                        withStyle(SpanStyle(fontWeight = FontWeight.Bold)) {
+                        withStyle(
+                            SpanStyle(fontWeight = FontWeight.Bold)
+                        ) {
                             append(token.removeSurrounding("**"))
                         }
+
                     token.startsWith("*") && token.endsWith("*") ->
-                        withStyle(SpanStyle(fontStyle = androidx.compose.ui.text.font.FontStyle.Italic)) {
+                        withStyle(
+                            SpanStyle(
+                                fontStyle = androidx.compose.ui.text.font.FontStyle.Italic
+                            )
+                        ) {
                             append(token.removeSurrounding("*"))
                         }
+
                     token.startsWith("`") && token.endsWith("`") ->
                         withStyle(
                             SpanStyle(
@@ -313,19 +531,28 @@ private fun MarkdownText(
                                 background = Color(0xFF0A1730),
                                 fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace
                             )
-                        ) { append(token.removeSurrounding("`")) }
+                        ) {
+                            append(token.removeSurrounding("`"))
+                        }
                 }
+
                 lastIndex = match.range.last + 1
             }
+
             append(text.substring(lastIndex))
         }
     }
+
     Text(
         annotated,
         color = color,
         fontSize = fontSize.sp,
         fontWeight = if (bold) FontWeight.Bold else FontWeight.Normal,
-        fontStyle = if (italic) androidx.compose.ui.text.font.FontStyle.Italic else androidx.compose.ui.text.font.FontStyle.Normal,
+        fontStyle = if (italic) {
+            androidx.compose.ui.text.font.FontStyle.Italic
+        } else {
+            androidx.compose.ui.text.font.FontStyle.Normal
+        },
         lineHeight = (fontSize + 7).sp
     )
 }
@@ -333,18 +560,51 @@ private fun MarkdownText(
 @Composable
 private fun CodeBlockView(code: String) {
     val clipboard = LocalClipboardManager.current
+
     Column(
-        modifier = Modifier.fillMaxWidth().background(Color(0xFF080F20), RoundedCornerShape(10.dp)).padding(10.dp)
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(
+                Color(0xFF080F20),
+                RoundedCornerShape(10.dp)
+            )
+            .padding(10.dp)
     ) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text("CODE", color = Color(0xFF36C9FF), fontSize = 11.sp, fontWeight = FontWeight.Bold)
+        Row(
+            Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                "CODE",
+                color = Color(0xFF36C9FF),
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Bold
+            )
+
             Spacer(Modifier.weight(1f))
-            TextButton(onClick = { clipboard.setText(AnnotatedString(code)) }) {
-                Icon(Icons.Default.ContentCopy, contentDescription = "Copy code", tint = Color(0xFF36C9FF), modifier = Modifier.size(15.dp))
+
+            TextButton(
+                onClick = {
+                    clipboard.setText(AnnotatedString(code))
+                }
+            ) {
+                Icon(
+                    Icons.Default.ContentCopy,
+                    contentDescription = "Copy code",
+                    tint = Color(0xFF36C9FF),
+                    modifier = Modifier.size(15.dp)
+                )
+
                 Spacer(Modifier.width(5.dp))
-                Text("COPY", color = Color(0xFF36C9FF), fontSize = 11.sp)
+
+                Text(
+                    "COPY",
+                    color = Color(0xFF36C9FF),
+                    fontSize = 11.sp
+                )
             }
         }
+
         SelectionContainer {
             Text(
                 code,
@@ -352,7 +612,10 @@ private fun CodeBlockView(code: String) {
                 fontSize = 13.sp,
                 lineHeight = 19.sp,
                 fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
-                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(top = 5.dp)
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(top = 5.dp)
             )
         }
     }
@@ -361,12 +624,24 @@ private fun CodeBlockView(code: String) {
 @Composable
 fun JackOrb(size: Int) {
     Box(
-        modifier = Modifier.size(size.dp).background(
-            Brush.linearGradient(listOf(Color(0xFF087BFF), Color(0xFF19D9FF))),
-            CircleShape
-        ),
+        modifier = Modifier
+            .size(size.dp)
+            .background(
+                Brush.linearGradient(
+                    listOf(
+                        Color(0xFF087BFF),
+                        Color(0xFF19D9FF)
+                    )
+                ),
+                CircleShape
+            ),
         contentAlignment = Alignment.Center
     ) {
-        Text("J", color = Color.White, fontSize = (size * 0.52f).sp, fontWeight = FontWeight.ExtraBold)
+        Text(
+            "J",
+            color = Color.White,
+            fontSize = (size * 0.52f).sp,
+            fontWeight = FontWeight.ExtraBold
+        )
     }
 }
