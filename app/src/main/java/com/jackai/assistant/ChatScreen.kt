@@ -29,6 +29,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
@@ -70,8 +71,8 @@ fun ChatScreen(
         errorMessage = ""
         input = ""
 
-        val historyForApi =
-            messages.toList() + JackChatMessage("user", userText)
+        val historyForApi = messages.toList() +
+            JackChatMessage("user", userText)
 
         messages.add(JackChatMessage("user", userText))
         messages.add(JackChatMessage("assistant", ""))
@@ -98,7 +99,6 @@ fun ChatScreen(
             replyLanguage = settings.language,
             smartMemoryEnabled = memoryEnabled,
             smartMemories = approvedMemories,
-
             onDelta = { delta ->
                 mainHandler.post {
                     if (assistantIndex < messages.size) {
@@ -110,7 +110,6 @@ fun ChatScreen(
                     }
                 }
             },
-
             onError = { error ->
                 mainHandler.post {
                     errorMessage = error
@@ -125,11 +124,9 @@ fun ChatScreen(
                             "Reply nahi aa saka. Dobara try karo."
                         )
                     }
-
                     saveCurrentChat()
                 }
             },
-
             onComplete = {
                 mainHandler.post {
                     loading = false
@@ -169,7 +166,6 @@ fun ChatScreen(
                     fontSize = 20.sp,
                     fontWeight = FontWeight.Bold
                 )
-
                 Text(
                     "${settings.personality} • ${settings.language}",
                     color = Color.LightGray,
@@ -205,7 +201,6 @@ fun ChatScreen(
                 verticalArrangement = Arrangement.Center
             ) {
                 JackOrb(size = 112)
-
                 Spacer(Modifier.height(22.dp))
 
                 Text(
@@ -257,13 +252,8 @@ fun ChatScreen(
                     strokeWidth = 2.dp,
                     color = Color(0xFF36C9FF)
                 )
-
                 Spacer(Modifier.width(8.dp))
-
-                Text(
-                    "JACK soch raha hai...",
-                    color = Color.LightGray
-                )
+                Text("JACK soch raha hai...", color = Color.LightGray)
             }
         }
 
@@ -329,11 +319,7 @@ private fun MessageBubble(message: JackChatMessage) {
         }
     ) {
         Surface(
-            color = if (isUser) {
-                Color(0xFF075CB8)
-            } else {
-                Color(0xFF17264A)
-            },
+            color = if (isUser) Color(0xFF075CB8) else Color(0xFF17264A),
             shape = RoundedCornerShape(18.dp),
             modifier = Modifier.widthIn(max = 310.dp)
         ) {
@@ -370,7 +356,6 @@ private fun MarkdownMessage(
 
             if (trimmed.startsWith("```")) {
                 index++
-
                 val codeLines = mutableListOf<String>()
 
                 while (
@@ -381,12 +366,9 @@ private fun MarkdownMessage(
                     index++
                 }
 
-                if (index < lines.size) {
-                    index++
-                }
+                if (index < lines.size) index++
 
                 CodeBlockView(codeLines.joinToString("\n"))
-
                 Spacer(Modifier.height(8.dp))
                 continue
             }
@@ -397,27 +379,15 @@ private fun MarkdownMessage(
                 }
 
                 trimmed.startsWith("### ") -> {
-                    MarkdownText(
-                        trimmed.removePrefix("### "),
-                        16,
-                        true
-                    )
+                    MarkdownText(trimmed.removePrefix("### "), 16, true)
                 }
 
                 trimmed.startsWith("## ") -> {
-                    MarkdownText(
-                        trimmed.removePrefix("## "),
-                        18,
-                        true
-                    )
+                    MarkdownText(trimmed.removePrefix("## "), 18, true)
                 }
 
                 trimmed.startsWith("# ") -> {
-                    MarkdownText(
-                        trimmed.removePrefix("# "),
-                        21,
-                        true
-                    )
+                    MarkdownText(trimmed.removePrefix("# "), 21, true)
                 }
 
                 trimmed.startsWith("> ") -> {
@@ -428,9 +398,7 @@ private fun MarkdownMessage(
                                 .height(22.dp)
                                 .background(Color(0xFF36C9FF))
                         )
-
                         Spacer(Modifier.width(8.dp))
-
                         MarkdownText(
                             trimmed.removePrefix("> "),
                             italic = true,
@@ -448,9 +416,7 @@ private fun MarkdownMessage(
                             color = Color(0xFF36C9FF),
                             fontSize = 16.sp
                         )
-
                         Spacer(Modifier.width(8.dp))
-
                         Box(Modifier.weight(1f)) {
                             MarkdownText(trimmed.drop(2))
                         }
@@ -467,9 +433,7 @@ private fun MarkdownMessage(
                             color = Color(0xFF36C9FF),
                             fontWeight = FontWeight.Bold
                         )
-
                         Spacer(Modifier.width(8.dp))
-
                         Box(Modifier.weight(1f)) {
                             MarkdownText(
                                 trimmed.removePrefix(number).trim()
@@ -478,9 +442,7 @@ private fun MarkdownMessage(
                     }
                 }
 
-                else -> {
-                    MarkdownText(trimmed)
-                }
+                else -> MarkdownText(trimmed)
             }
 
             index++
@@ -504,7 +466,6 @@ private fun MarkdownText(
 
             pattern.findAll(text).forEach { match ->
                 append(text.substring(lastIndex, match.range.first))
-
                 val token = match.value
 
                 when {
@@ -564,10 +525,7 @@ private fun CodeBlockView(code: String) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .background(
-                Color(0xFF080F20),
-                RoundedCornerShape(10.dp)
-            )
+            .background(Color(0xFF080F20), RoundedCornerShape(10.dp))
             .padding(10.dp)
     ) {
         Row(
@@ -594,14 +552,8 @@ private fun CodeBlockView(code: String) {
                     tint = Color(0xFF36C9FF),
                     modifier = Modifier.size(15.dp)
                 )
-
                 Spacer(Modifier.width(5.dp))
-
-                Text(
-                    "COPY",
-                    color = Color(0xFF36C9FF),
-                    fontSize = 11.sp
-                )
+                Text("COPY", color = Color(0xFF36C9FF), fontSize = 11.sp)
             }
         }
 
