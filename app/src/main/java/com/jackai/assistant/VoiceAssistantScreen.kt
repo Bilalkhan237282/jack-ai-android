@@ -4,6 +4,7 @@ package com.jackai.assistant
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -44,22 +45,17 @@ fun VoiceAssistantScreen(
     val context = LocalContext.current
     val handler = remember { Handler(Looper.getMainLooper()) }
 
-    val sessionId = remember {
-        "voice-" + UUID.randomUUID().toString()
-    }
-
-    val messages = remember {
-        mutableStateListOf<JackChatMessage>()
-    }
+    val sessionId = remember { "voice-" + UUID.randomUUID() }
+    val messages = remember { mutableStateListOf<JackChatMessage>() }
 
     var listening by remember { mutableStateOf(false) }
     var thinking by remember { mutableStateOf(false) }
     var speakReplies by remember { mutableStateOf(true) }
+    var backgroundVoiceActive by remember { mutableStateOf(false) }
     var transcript by remember { mutableStateOf("") }
     var answer by remember { mutableStateOf("") }
     var status by remember { mutableStateOf("Mic button dabakar baat karein.") }
     var ttsReady by remember { mutableStateOf(false) }
-
     var speechAvailable by remember {
         mutableStateOf(SpeechRecognizer.isRecognitionAvailable(context))
     }
@@ -69,9 +65,7 @@ fun VoiceAssistantScreen(
     val recognizer = remember {
         if (SpeechRecognizer.isRecognitionAvailable(context)) {
             SpeechRecognizer.createSpeechRecognizer(context)
-        } else {
-            null
-        }
+        } else null
     }
 
     val speechIntent = remember {
@@ -82,20 +76,13 @@ fun VoiceAssistantScreen(
             )
             putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
             putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
-
             putExtra(
                 RecognizerIntent.EXTRA_LANGUAGE,
                 Locale.getDefault().toLanguageTag()
             )
-
             putExtra(
                 RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE,
                 Locale.getDefault().toLanguageTag()
-            )
-
-            putExtra(
-                RecognizerIntent.EXTRA_ONLY_RETURN_LANGUAGE_PREFERENCE,
-                false
             )
         }
     }
@@ -109,12 +96,9 @@ fun VoiceAssistantScreen(
         status = "JACK soch raha hai..."
 
         val memoryEnabled = store.isMemoryEnabled()
-
         val memories = if (memoryEnabled) {
             store.loadMemories().take(10).map { it.text }
-        } else {
-            emptyList()
-        }
+        } else emptyList()
 
         val apiMessages = messages.toList() +
             JackChatMessage("user", clean)
@@ -130,42 +114,36 @@ fun VoiceAssistantScreen(
             personality = settings.personality,
             smartMemoryEnabled = memoryEnabled,
             smartMemories = memories,
-
             onDelta = { delta ->
                 handler.post {
                     if (assistantIndex < messages.size) {
-                        val updated =
-                            messages[assistantIndex].content + delta
-
+                        val updated = messages[assistantIndex].content + delta
                         messages[assistantIndex] =
-                            messages[assistantIndex].copy(
-                                content = updated
-                            )
-
+                            messages[assistantIndex].copy(content = updated)
                         answer = updated
                     }
                 }
             },
-
             onError = { error ->
                 handler.post {
                     thinking = false
                     status = "Error: $error"
+                    messages[assistantIndex] = JackChatMessage(
+                        "assistant",
+                        "Sorry, reply nahi mil saka. Dobara try karein."
+                    )
+                    answer = messages[assistantIndex].content
                     store.saveChat(sessionId, messages.toList())
                 }
             },
-
             onComplete = {
                 handler.post {
                     thinking = false
-
-                    val reply = messages
-                        .getOrNull(assistantIndex)
+                    val reply = messages.getOrNull(assistantIndex)
                         ?.content.orEmpty()
 
                     answer = reply
                     status = "JACK ready hai."
-
                     store.saveChat(sessionId, messages.toList())
 
                     if (speakReplies && ttsReady && reply.isNotBlank()) {
@@ -181,9 +159,9 @@ fun VoiceAssistantScreen(
         )
     }
 
-    val askLatest = rememberUpdatedState<(String) -> Unit>(
-        { spoken -> askJack(spoken) }
-    )
+    val askLatest = rememberUpdatedState<(String) -> Unit> {
+        spoken -> askJack(spoken)
+    }
 
     val permissionLauncher =
         rememberLauncherForActivityResult(
@@ -205,12 +183,46 @@ fun VoiceAssistantScreen(
             }
         }
 
-    // Text-to-Speech engine
+    val backgroundPermissionLauncher =
+        rememberLauncherForActivityResult(
+            ActivityResultContracts.RequestMultiplePermissions()
+        ) { permissions ->
+            val micGranted =
+                permissions[Manifest.permission.RECORD_AUDIO] == true ||
+                    ContextCompat.checkSelfPermission(
+                        context,
+                        Manifest.permission.RECORD_AUDIO
+                    ) == PackageManager.PERMISSION_GRANTED
+
+            val notificationGranted =
+                Build.VERSION.SDK_INT < 33 ||
+                    permissions[Manifest.permission.POST_NOTIFICATIONS] == true ||
+                    ContextCompat.checkSelfPermission(
+                        context,
+                        Manifest.permission.POST_NOTIFICATIONS
+                    ) == PackageManager.PERMISSION_GRANTED
+
+            if (micGranted && notificationGranted) {
+                val startIntent = Intent(
+                    context,
+                    VoiceForegroundService::class.java
+                ).apply {
+                    action = VoiceForegroundService.ACTION_START
+                }
+
+                ContextCompat.startForegroundService(context, startIntent)
+                backgroundVoiceActive = true
+                status = "Background voice start ho gayi."
+            } else {
+                backgroundVoiceActive = false
+                status = "Background voice ke liye microphone aur notification permission zaroori hain."
+            }
+        }
+
     DisposableEffect(context) {
         val engine = TextToSpeech(context) { result ->
             handler.post {
                 ttsReady = result == TextToSpeech.SUCCESS
-
                 if (ttsReady) {
                     tts.value?.setSpeechRate(0.95f)
                 }
@@ -227,7 +239,6 @@ fun VoiceAssistantScreen(
         }
     }
 
-    // Improved Male/Female voice selection with language matching
     LaunchedEffect(settings.femaleMode, ttsReady) {
         if (!ttsReady) return@LaunchedEffect
 
@@ -239,7 +250,6 @@ fun VoiceAssistantScreen(
 
             fun isFemale(name: String): Boolean {
                 val n = name.lowercase(Locale.ROOT)
-
                 return n.contains("female") ||
                     n.contains("woman") ||
                     n.contains("feminine") ||
@@ -249,21 +259,17 @@ fun VoiceAssistantScreen(
 
             fun isMale(name: String): Boolean {
                 val n = name.lowercase(Locale.ROOT)
-
                 return !isFemale(n) && (
                     n.contains("#male") ||
-                    n.contains("masculine") ||
-                    n.contains("man_") ||
-                    n.contains("-m-")
-                )
+                        n.contains("masculine") ||
+                        n.contains("man_") ||
+                        n.contains("-m-")
+                    )
             }
 
             val genderMatch = voices.filter { voice ->
-                if (settings.femaleMode) {
-                    isFemale(voice.name)
-                } else {
-                    isMale(voice.name)
-                }
+                if (settings.femaleMode) isFemale(voice.name)
+                else isMale(voice.name)
             }
 
             val selectedVoice =
@@ -277,114 +283,128 @@ fun VoiceAssistantScreen(
             if (selectedVoice != null) {
                 engine.voice = selectedVoice
                 engine.setSpeechRate(0.95f)
-
-                status = if (
-                    settings.femaleMode && isFemale(selectedVoice.name)
-                ) {
-                    "Female voice selected. JACK ready hai."
-                } else if (
-                    !settings.femaleMode && isMale(selectedVoice.name)
-                ) {
-                    "Male voice selected. JACK ready hai."
-                } else {
-                    "Phone ki available default-language voice selected."
-                }
+                status = "JACK voice ready hai."
             } else {
                 status = "Phone ki default voice use ho rahi hai."
             }
-        } catch (e: Exception) {
+        } catch (_: Exception) {
             status = "Phone ki default voice use ho rahi hai."
         }
     }
 
-    // Speech recognition
     DisposableEffect(recognizer) {
-        if (recognizer != null) {
-            recognizer.setRecognitionListener(
-                object : RecognitionListener {
-
-                    override fun onReadyForSpeech(params: Bundle?) {
-                        listening = true
-                        status = "Listening..."
-                    }
-
-                    override fun onBeginningOfSpeech() {
-                        status = "Main sun raha hoon..."
-                    }
-
-                    override fun onRmsChanged(rmsdB: Float) {}
-
-                    override fun onBufferReceived(buffer: ByteArray?) {}
-
-                    override fun onEndOfSpeech() {
-                        listening = false
-                        status = "Aapki baat samajh raha hoon..."
-                    }
-
-                    override fun onError(error: Int) {
-                        listening = false
-
-                        status = when (error) {
-                            SpeechRecognizer.ERROR_NO_MATCH ->
-                                "Awaaz samajh nahi aayi. Dobara try karein."
-
-                            SpeechRecognizer.ERROR_NETWORK ->
-                                "Speech service ke network mein masla hai."
-
-                            SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS ->
-                                "Microphone permission allow karein."
-
-                            SpeechRecognizer.ERROR_RECOGNIZER_BUSY ->
-                                "Mic busy hai. Dobara try karein."
-
-                            SpeechRecognizer.ERROR_SPEECH_TIMEOUT ->
-                                "Koi awaaz nahi mili. Dobara bolain."
-
-                            else ->
-                                "Speech error ($error). Dobara try karein."
-                        }
-                    }
-
-                    override fun onResults(results: Bundle?) {
-                        listening = false
-
-                        val spoken = results
-                            ?.getStringArrayList(
-                                SpeechRecognizer.RESULTS_RECOGNITION
-                            )
-                            ?.firstOrNull()
-
-                        if (!spoken.isNullOrBlank()) {
-                            askLatest.value(spoken)
-                        } else {
-                            status = "Kuch sunai nahi diya."
-                        }
-                    }
-
-                    override fun onPartialResults(results: Bundle?) {
-                        val partial = results
-                            ?.getStringArrayList(
-                                SpeechRecognizer.RESULTS_RECOGNITION
-                            )
-                            ?.firstOrNull()
-
-                        if (!partial.isNullOrBlank()) {
-                            transcript = partial
-                        }
-                    }
-
-                    override fun onEvent(
-                        eventType: Int,
-                        params: Bundle?
-                    ) {}
+        recognizer?.setRecognitionListener(
+            object : RecognitionListener {
+                override fun onReadyForSpeech(params: Bundle?) {
+                    listening = true
+                    status = "Listening..."
                 }
-            )
-        }
+
+                override fun onBeginningOfSpeech() {
+                    status = "Main sun raha hoon..."
+                }
+
+                override fun onRmsChanged(rmsdB: Float) {}
+                override fun onBufferReceived(buffer: ByteArray?) {}
+
+                override fun onEndOfSpeech() {
+                    listening = false
+                    status = "Aapki baat samajh raha hoon..."
+                }
+
+                override fun onError(error: Int) {
+                    listening = false
+                    status = when (error) {
+                        SpeechRecognizer.ERROR_NO_MATCH ->
+                            "Awaaz samajh nahi aayi. Dobara try karein."
+                        SpeechRecognizer.ERROR_NETWORK ->
+                            "Speech service ke network mein masla hai."
+                        SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS ->
+                            "Microphone permission allow karein."
+                        SpeechRecognizer.ERROR_RECOGNIZER_BUSY ->
+                            "Mic busy hai. Dobara try karein."
+                        SpeechRecognizer.ERROR_SPEECH_TIMEOUT ->
+                            "Koi awaaz nahi mili. Dobara bolain."
+                        else -> "Speech error ($error). Dobara try karein."
+                    }
+                }
+
+                override fun onResults(results: Bundle?) {
+                    listening = false
+                    val spoken = results
+                        ?.getStringArrayList(
+                            SpeechRecognizer.RESULTS_RECOGNITION
+                        )
+                        ?.firstOrNull()
+
+                    if (!spoken.isNullOrBlank()) {
+                        askLatest.value(spoken)
+                    } else {
+                        status = "Kuch sunai nahi diya."
+                    }
+                }
+
+                override fun onPartialResults(results: Bundle?) {
+                    val partial = results
+                        ?.getStringArrayList(
+                            SpeechRecognizer.RESULTS_RECOGNITION
+                        )
+                        ?.firstOrNull()
+
+                    if (!partial.isNullOrBlank()) transcript = partial
+                }
+
+                override fun onEvent(eventType: Int, params: Bundle?) {}
+            }
+        )
 
         onDispose {
             recognizer?.cancel()
             recognizer?.destroy()
         }
+    }
+
+    fun startBackgroundVoice() {
+        val permissions = mutableListOf(Manifest.permission.RECORD_AUDIO)
+
+        if (Build.VERSION.SDK_INT >= 33) {
+            permissions.add(Manifest.permission.POST_NOTIFICATIONS)
+        }
+
+        val missing = permissions.filter {
+            ContextCompat.checkSelfPermission(
+                context,
+                it
+            ) != PackageManager.PERMISSION_GRANTED
+        }
+
+        if (missing.isEmpty()) {
+            val startIntent = Intent(
+                context,
+                VoiceForegroundService::class.java
+            ).apply {
+                action = VoiceForegroundService.ACTION_START
+            }
+
+            ContextCompat.startForegroundService(context, startIntent)
+            backgroundVoiceActive = true
+            status = "Background voice start ho gayi."
+        } else {
+            backgroundPermissionLauncher.launch(missing.toTypedArray())
+        }
+    }
+
+    fun stopBackgroundVoice() {
+        val stopIntent = Intent(
+            context,
+            VoiceForegroundService::class.java
+        ).apply {
+            action = VoiceForegroundService.ACTION_STOP
+        }
+
+        context.startService(stopIntent)
+        backgroundVoiceActive = false
+        status = "Background voice band kar di gayi."
     }
 
     Column(
@@ -401,9 +421,7 @@ fun VoiceAssistantScreen(
             )
             .padding(18.dp)
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically
-        ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) {
                 Icon(
                     Icons.Default.ArrowBack,
@@ -420,7 +438,7 @@ fun VoiceAssistantScreen(
             )
         }
 
-        Spacer(Modifier.height(25.dp))
+        Spacer(Modifier.height(18.dp))
 
         Column(
             modifier = Modifier
@@ -431,7 +449,7 @@ fun VoiceAssistantScreen(
         ) {
             Box(
                 modifier = Modifier
-                    .size(155.dp)
+                    .size(145.dp)
                     .background(
                         Brush.radialGradient(
                             listOf(
@@ -445,15 +463,14 @@ fun VoiceAssistantScreen(
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
-                    if (listening) Icons.Default.Stop
-                    else Icons.Default.Mic,
+                    if (listening) Icons.Default.Stop else Icons.Default.Mic,
                     contentDescription = "Microphone",
                     tint = Color.White,
                     modifier = Modifier.size(65.dp)
                 )
             }
 
-            Spacer(Modifier.height(22.dp))
+            Spacer(Modifier.height(20.dp))
 
             Text(
                 when {
@@ -466,7 +483,7 @@ fun VoiceAssistantScreen(
                 fontWeight = FontWeight.Bold
             )
 
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(8.dp))
 
             Text(
                 status,
@@ -474,7 +491,7 @@ fun VoiceAssistantScreen(
                 fontSize = 13.sp
             )
 
-            Spacer(Modifier.height(24.dp))
+            Spacer(Modifier.height(20.dp))
 
             Button(
                 onClick = {
@@ -483,7 +500,7 @@ fun VoiceAssistantScreen(
                     } else if (!thinking) {
                         if (recognizer == null) {
                             speechAvailable = false
-                            status = "Phone mein speech recognition service nahi mili. Google app update/check karein."
+                            status = "Phone mein speech recognition service nahi mili."
                         } else if (
                             ContextCompat.checkSelfPermission(
                                 context,
@@ -493,7 +510,6 @@ fun VoiceAssistantScreen(
                             try {
                                 transcript = ""
                                 listening = true
-                                status = "Listening..."
                                 recognizer.startListening(speechIntent)
                             } catch (e: Exception) {
                                 listening = false
@@ -508,29 +524,50 @@ fun VoiceAssistantScreen(
                 },
                 enabled = !thinking,
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = Color(0xFF087BFF),
-                    disabledContainerColor = Color(0xFF52627E)
+                    containerColor = Color(0xFF087BFF)
                 ),
-                modifier = Modifier.height(54.dp),
+                modifier = Modifier.height(52.dp),
                 shape = RoundedCornerShape(28.dp)
             ) {
                 Icon(
-                    if (listening) Icons.Default.Stop
-                    else Icons.Default.Mic,
+                    if (listening) Icons.Default.Stop else Icons.Default.Mic,
                     contentDescription = null
                 )
-
                 Spacer(Modifier.width(8.dp))
+                Text(if (listening) "STOP LISTENING" else "TAP TO SPEAK")
+            }
 
+            Spacer(Modifier.height(12.dp))
+
+            Button(
+                onClick = {
+                    if (backgroundVoiceActive) stopBackgroundVoice()
+                    else startBackgroundVoice()
+                },
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = if (backgroundVoiceActive)
+                        Color(0xFFB3261E) else Color(0xFF087B65)
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(50.dp),
+                shape = RoundedCornerShape(24.dp)
+            ) {
                 Text(
-                    if (listening) "STOP LISTENING"
-                    else "TAP TO SPEAK"
+                    if (backgroundVoiceActive)
+                        "STOP BACKGROUND VOICE"
+                    else
+                        "START BACKGROUND VOICE"
                 )
             }
 
-            if (!speechAvailable) {
-                Spacer(Modifier.height(8.dp))
+            Text(
+                "Background mode mein notification nazar aayegi. Notification se bhi Stop kar sakte hain.",
+                color = Color(0xFF9EABC8),
+                fontSize = 11.sp
+            )
 
+            if (!speechAvailable) {
                 Text(
                     "Speech recognition service unavailable hai.",
                     color = Color(0xFFFFB4AB),
@@ -555,15 +592,13 @@ fun VoiceAssistantScreen(
                 Spacer(Modifier.height(6.dp))
 
                 Text(
-                    transcript.ifBlank {
-                        "Aapki voice yahan show hogi."
-                    },
+                    transcript.ifBlank { "Aapki voice yahan show hogi." },
                     color = Color.White
                 )
 
-                Spacer(Modifier.height(14.dp))
-                HorizontalDivider(color = Color(0xFF33466E))
                 Spacer(Modifier.height(12.dp))
+                HorizontalDivider(color = Color(0xFF33466E))
+                Spacer(Modifier.height(10.dp))
 
                 Text(
                     "JACK'S REPLY",
@@ -574,26 +609,20 @@ fun VoiceAssistantScreen(
                 Spacer(Modifier.height(6.dp))
 
                 Text(
-                    answer.ifBlank {
-                        "JACK ka jawab yahan show hoga."
-                    },
+                    answer.ifBlank { "JACK ka jawab yahan show hoga." },
                     color = Color.White
                 )
             }
         }
 
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(10.dp))
 
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(
-                "Speak JACK's replies",
-                color = Color.White
-            )
-
+            Text("Speak JACK's replies", color = Color.White)
             Switch(
                 checked = speakReplies,
                 onCheckedChange = { speakReplies = it }
@@ -601,7 +630,7 @@ fun VoiceAssistantScreen(
         }
 
         Text(
-            "Speech recognition aur voice reply phone ki available services use karte hain.",
+            "Voice recognition phone ki available speech service use karti hai.",
             color = Color(0xFF9EABC8),
             fontSize = 11.sp
         )
