@@ -59,6 +59,7 @@ fun VoiceAssistantScreen(
     var answer by remember { mutableStateOf("") }
     var status by remember { mutableStateOf("Mic button dabakar baat karein.") }
     var ttsReady by remember { mutableStateOf(false) }
+
     var speechAvailable by remember {
         mutableStateOf(SpeechRecognizer.isRecognitionAvailable(context))
     }
@@ -200,14 +201,14 @@ fun VoiceAssistantScreen(
             }
         }
 
+    // Text-to-Speech engine
     DisposableEffect(context) {
         val engine = TextToSpeech(context) { result ->
             handler.post {
                 ttsReady = result == TextToSpeech.SUCCESS
+
                 if (ttsReady) {
-                    engineLanguage@ run {
-                        tts.value?.setSpeechRate(0.95f)
-                    }
+                    tts.value?.setSpeechRate(0.95f)
                 }
             }
         }
@@ -222,6 +223,63 @@ fun VoiceAssistantScreen(
         }
     }
 
+    // Select voice according to saved Male/Female mode
+    LaunchedEffect(settings.femaleMode, ttsReady) {
+        if (ttsReady) {
+            val engine = tts.value
+
+            if (engine != null) {
+                try {
+                    val availableVoices = engine.voices.orEmpty()
+
+                    val selectedVoice = if (settings.femaleMode) {
+                        availableVoices.firstOrNull { voice ->
+                            val name = voice.name.lowercase(Locale.ROOT)
+
+                            name.contains("female") ||
+                            name.contains("woman") ||
+                            name.contains("feminine") ||
+                            name.contains("#female") ||
+                            name.contains("-f-")
+                        }
+                    } else {
+                        availableVoices.firstOrNull { voice ->
+                            val name = voice.name.lowercase(Locale.ROOT)
+
+                            !name.contains("female") &&
+                            (
+                                name.contains("#male") ||
+                                name.contains("masculine") ||
+                                name.contains("man_") ||
+                                name.contains("-m-")
+                            )
+                        }
+                    }
+
+                    if (selectedVoice != null) {
+                        engine.voice = selectedVoice
+                        engine.setSpeechRate(0.95f)
+
+                        status = if (settings.femaleMode) {
+                            "Female voice selected. JACK ready hai."
+                        } else {
+                            "Male voice selected. JACK ready hai."
+                        }
+                    } else {
+                        status = if (settings.femaleMode) {
+                            "Female voice phone mein available nahi. Default voice use ho rahi hai."
+                        } else {
+                            "Male voice phone mein available nahi. Default voice use ho rahi hai."
+                        }
+                    }
+                } catch (e: Exception) {
+                    status = "Phone ki default voice use ho rahi hai."
+                }
+            }
+        }
+    }
+
+    // Speech recognition
     DisposableEffect(recognizer) {
         if (recognizer != null) {
             recognizer.setRecognitionListener(
@@ -247,6 +305,7 @@ fun VoiceAssistantScreen(
 
                     override fun onError(error: Int) {
                         listening = false
+
                         status = when (error) {
                             SpeechRecognizer.ERROR_NO_MATCH ->
                                 "Awaaz samajh nahi aayi. Dobara try karein."
