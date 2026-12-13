@@ -82,14 +82,17 @@ fun VoiceAssistantScreen(
             )
             putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
             putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+
             putExtra(
                 RecognizerIntent.EXTRA_LANGUAGE,
                 Locale.getDefault().toLanguageTag()
             )
+
             putExtra(
                 RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE,
-                "en-US"
+                Locale.getDefault().toLanguageTag()
             )
+
             putExtra(
                 RecognizerIntent.EXTRA_ONLY_RETURN_LANGUAGE_PREFERENCE,
                 false
@@ -106,6 +109,7 @@ fun VoiceAssistantScreen(
         status = "JACK soch raha hai..."
 
         val memoryEnabled = store.isMemoryEnabled()
+
         val memories = if (memoryEnabled) {
             store.loadMemories().take(10).map { it.text }
         } else {
@@ -223,59 +227,73 @@ fun VoiceAssistantScreen(
         }
     }
 
-    // Select voice according to saved Male/Female mode
+    // Improved Male/Female voice selection with language matching
     LaunchedEffect(settings.femaleMode, ttsReady) {
-        if (ttsReady) {
-            val engine = tts.value
+        if (!ttsReady) return@LaunchedEffect
 
-            if (engine != null) {
-                try {
-                    val availableVoices = engine.voices.orEmpty()
+        val engine = tts.value ?: return@LaunchedEffect
 
-                    val selectedVoice = if (settings.femaleMode) {
-                        availableVoices.firstOrNull { voice ->
-                            val name = voice.name.lowercase(Locale.ROOT)
+        try {
+            val voices = engine.voices.orEmpty()
+            val deviceLocale = Locale.getDefault()
 
-                            name.contains("female") ||
-                            name.contains("woman") ||
-                            name.contains("feminine") ||
-                            name.contains("#female") ||
-                            name.contains("-f-")
-                        }
-                    } else {
-                        availableVoices.firstOrNull { voice ->
-                            val name = voice.name.lowercase(Locale.ROOT)
+            fun isFemale(name: String): Boolean {
+                val n = name.lowercase(Locale.ROOT)
 
-                            !name.contains("female") &&
-                            (
-                                name.contains("#male") ||
-                                name.contains("masculine") ||
-                                name.contains("man_") ||
-                                name.contains("-m-")
-                            )
-                        }
-                    }
+                return n.contains("female") ||
+                    n.contains("woman") ||
+                    n.contains("feminine") ||
+                    n.contains("#female") ||
+                    n.contains("-f-")
+            }
 
-                    if (selectedVoice != null) {
-                        engine.voice = selectedVoice
-                        engine.setSpeechRate(0.95f)
+            fun isMale(name: String): Boolean {
+                val n = name.lowercase(Locale.ROOT)
 
-                        status = if (settings.femaleMode) {
-                            "Female voice selected. JACK ready hai."
-                        } else {
-                            "Male voice selected. JACK ready hai."
-                        }
-                    } else {
-                        status = if (settings.femaleMode) {
-                            "Female voice phone mein available nahi. Default voice use ho rahi hai."
-                        } else {
-                            "Male voice phone mein available nahi. Default voice use ho rahi hai."
-                        }
-                    }
-                } catch (e: Exception) {
-                    status = "Phone ki default voice use ho rahi hai."
+                return !isFemale(n) && (
+                    n.contains("#male") ||
+                    n.contains("masculine") ||
+                    n.contains("man_") ||
+                    n.contains("-m-")
+                )
+            }
+
+            val genderMatch = voices.filter { voice ->
+                if (settings.femaleMode) {
+                    isFemale(voice.name)
+                } else {
+                    isMale(voice.name)
                 }
             }
+
+            val selectedVoice =
+                genderMatch.firstOrNull {
+                    it.locale.language == deviceLocale.language
+                } ?: genderMatch.firstOrNull()
+                ?: voices.firstOrNull {
+                    it.locale.language == deviceLocale.language
+                }
+
+            if (selectedVoice != null) {
+                engine.voice = selectedVoice
+                engine.setSpeechRate(0.95f)
+
+                status = if (
+                    settings.femaleMode && isFemale(selectedVoice.name)
+                ) {
+                    "Female voice selected. JACK ready hai."
+                } else if (
+                    !settings.femaleMode && isMale(selectedVoice.name)
+                ) {
+                    "Male voice selected. JACK ready hai."
+                } else {
+                    "Phone ki available default-language voice selected."
+                }
+            } else {
+                status = "Phone ki default voice use ho rahi hai."
+            }
+        } catch (e: Exception) {
+            status = "Phone ki default voice use ho rahi hai."
         }
     }
 
@@ -512,6 +530,7 @@ fun VoiceAssistantScreen(
 
             if (!speechAvailable) {
                 Spacer(Modifier.height(8.dp))
+
                 Text(
                     "Speech recognition service unavailable hai.",
                     color = Color(0xFFFFB4AB),
