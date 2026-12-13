@@ -14,29 +14,55 @@ fun SmartMemoryScreen(
     store: JackLocalDataStore,
     onBack: () -> Unit
 ) {
-    var enabled by remember { mutableStateOf(store.isMemoryEnabled()) }
-    var memories by remember { mutableStateOf(store.loadMemories()) }
+    var enabled by remember {
+        mutableStateOf(store.isMemoryEnabled())
+    }
+
+    var memories by remember {
+        mutableStateOf(store.loadMemories())
+    }
+
     var draft by remember { mutableStateOf("") }
     var pendingMemory by remember { mutableStateOf<String?>(null) }
     var showClearDialog by remember { mutableStateOf(false) }
     var saveError by remember { mutableStateOf("") }
 
-    Column(Modifier.fillMaxSize().padding(16.dp)) {
-        TextButton(onClick = onBack) { Text("Back") }
-        Text("Smart Memory", style = MaterialTheme.typography.headlineSmall)
+    Column(
+        Modifier
+            .fillMaxSize()
+            .padding(16.dp)
+    ) {
+        TextButton(onClick = onBack) {
+            Text("Back")
+        }
+
+        Text(
+            "Smart Memory",
+            style = MaterialTheme.typography.headlineSmall
+        )
+
         Spacer(Modifier.height(8.dp))
-        Text("JACK sirf woh baatein save karega jinhein tum khud approve karoge.")
+
+        Text(
+            "JACK sirf woh baatein save karega jinhein tum khud approve karoge."
+        )
+
         Spacer(Modifier.height(12.dp))
 
         Card(Modifier.fillMaxWidth()) {
             Row(
-                Modifier.fillMaxWidth().padding(14.dp),
+                Modifier
+                    .fillMaxWidth()
+                    .padding(14.dp),
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Column(Modifier.weight(1f)) {
                     Text("Smart Memory")
-                    Text("Saved memories replies mein tabhi use hongi jab ON ho.")
+                    Text(
+                        "Saved memories replies mein tabhi use hongi jab ON ho."
+                    )
                 }
+
                 Switch(
                     checked = enabled,
                     onCheckedChange = {
@@ -48,17 +74,27 @@ fun SmartMemoryScreen(
         }
 
         Spacer(Modifier.height(16.dp))
+
         OutlinedTextField(
             value = draft,
             onValueChange = {
-                if (it.length <= 300) draft = it
+                if (it.length <= 300) {
+                    draft = it
+                }
                 saveError = ""
             },
             modifier = Modifier.fillMaxWidth(),
-            label = { Text("Memory you want JACK to remember") },
-            placeholder = { Text("Example: Reply to me in Roman Urdu.") },
-            supportingText = { Text("${draft.length}/300") }
+            label = {
+                Text("Memory you want JACK to remember")
+            },
+            placeholder = {
+                Text("Example: Reply to me in Roman Urdu.")
+            },
+            supportingText = {
+                Text("${draft.length}/300")
+            }
         )
+
         if (saveError.isNotBlank()) {
             Text(
                 saveError,
@@ -66,11 +102,13 @@ fun SmartMemoryScreen(
                 style = MaterialTheme.typography.bodySmall
             )
         }
+
         Text(
             "Passwords, OTPs, phone/email, CNIC, card numbers aur exact home address save na karein.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
+
         Button(
             onClick = {
                 saveError = ""
@@ -78,35 +116,61 @@ fun SmartMemoryScreen(
             },
             enabled = draft.isNotBlank(),
             modifier = Modifier.fillMaxWidth()
-        ) { Text("Review and save memory") }
+        ) {
+            Text("Review and save memory")
+        }
 
         Spacer(Modifier.height(12.dp))
+
         Row(
             Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Text("Approved memories", style = MaterialTheme.typography.titleMedium)
+            Text(
+                "Approved memories",
+                style = MaterialTheme.typography.titleMedium
+            )
+
             TextButton(
-                onClick = { showClearDialog = true },
+                onClick = {
+                    showClearDialog = true
+                },
                 enabled = memories.isNotEmpty()
-            ) { Text("Clear all") }
+            ) {
+                Text("Clear all")
+            }
         }
 
         if (memories.isEmpty()) {
             Text("Abhi koi memory save nahi hai.")
         } else {
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(memories, key = { it.id }) { memory ->
+            LazyColumn(
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                items(
+                    memories,
+                    key = { it.id }
+                ) { memory ->
                     Card(Modifier.fillMaxWidth()) {
                         Row(
-                            Modifier.fillMaxWidth().padding(12.dp),
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(12.dp),
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Text(memory.text, modifier = Modifier.weight(1f))
-                            TextButton(onClick = {
-                                store.deleteMemory(memory.id)
-                                memories = store.loadMemories()
-                            }) { Text("Delete") }
+                            Text(
+                                memory.text,
+                                modifier = Modifier.weight(1f)
+                            )
+
+                            TextButton(
+                                onClick = {
+                                    store.deleteMemory(memory.id)
+                                    memories = store.loadMemories()
+                                }
+                            ) {
+                                Text("Delete")
+                            }
                         }
                     }
                 }
@@ -116,45 +180,95 @@ fun SmartMemoryScreen(
 
     pendingMemory?.let { textToSave ->
         AlertDialog(
-            onDismissRequest = { pendingMemory = null },
-            title = { Text("Approve this memory?") },
-            text = {
-                Text("JACK is baat ko is device par save karega:\n\n$textToSave")
+            onDismissRequest = {
+                pendingMemory = null
             },
+
+            title = {
+                Text("Approve this memory?")
+            },
+
+            text = {
+                Text(
+                    "JACK is baat ko is device par save karega:\n\n$textToSave"
+                )
+            },
+
             confirmButton = {
-                TextButton(onClick = {
-                    try {
-                        store.addMemory(textToSave)
-                        memories = store.loadMemories()
-                        draft = ""
-                        saveError = ""
-                        pendingMemory = null
-                    } catch (error: IllegalArgumentException) {
-                        saveError = error.message ?: "Yeh memory save nahi ki ja saki."
+                TextButton(
+                    onClick = {
+                        try {
+                            val saved = store.addMemory(textToSave)
+
+                            if (saved) {
+                                memories = store.loadMemories()
+                                draft = ""
+                                saveError = ""
+                                pendingMemory = null
+                            } else {
+                                saveError =
+                                    "Ye memory sensitive ya duplicate hai, is liye save nahi hui."
+                                pendingMemory = null
+                            }
+                        } catch (error: Exception) {
+                            saveError =
+                                error.message ?: "Memory save nahi ho saki."
+                            pendingMemory = null
+                        }
+                    }
+                ) {
+                    Text("Approve and save")
+                }
+            },
+
+            dismissButton = {
+                TextButton(
+                    onClick = {
                         pendingMemory = null
                     }
-                }) { Text("Approve and save") }
-            },
-            dismissButton = {
-                TextButton(onClick = { pendingMemory = null }) { Text("Cancel") }
+                ) {
+                    Text("Cancel")
+                }
             }
         )
     }
 
     if (showClearDialog) {
         AlertDialog(
-            onDismissRequest = { showClearDialog = false },
-            title = { Text("Delete all memories?") },
-            text = { Text("Yeh tamam approved memories is device se delete kar dega.") },
-            confirmButton = {
-                TextButton(onClick = {
-                    store.clearMemories()
-                    memories = emptyList()
-                    showClearDialog = false
-                }) { Text("Delete all") }
+            onDismissRequest = {
+                showClearDialog = false
             },
+
+            title = {
+                Text("Delete all memories?")
+            },
+
+            text = {
+                Text(
+                    "Yeh tamam approved memories is device se delete kar dega."
+                )
+            },
+
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        store.clearMemories()
+                        memories = emptyList()
+                        showClearDialog = false
+                    }
+                ) {
+                    Text("Delete all")
+                }
+            },
+
             dismissButton = {
-                TextButton(onClick = { showClearDialog = false }) { Text("Cancel") }
+                TextButton(
+                    onClick = {
+                        showClearDialog = false
+                    }
+                ) {
+                    Text("Cancel")
+                }
             }
         )
     }
