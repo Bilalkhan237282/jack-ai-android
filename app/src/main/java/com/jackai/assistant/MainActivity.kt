@@ -19,7 +19,7 @@ import kotlinx.coroutines.launch
 import java.util.UUID
 
 private enum class JackScreen {
-    CHAT, SETTINGS, HISTORY, MEMORY, VOICE, PHONE, PDF
+    CHAT, SETTINGS, HISTORY, MEMORY, VOICE, PHONE, PDF, WEBSITE
 }
 
 class MainActivity : ComponentActivity() {
@@ -116,6 +116,9 @@ class MainActivity : ComponentActivity() {
                             },
                             onPdf = {
                                 currentScreen = JackScreen.PDF
+                            },
+                            onWebsite = {
+                                currentScreen = JackScreen.WEBSITE
                             }
                         )
                     }
@@ -168,6 +171,15 @@ class MainActivity : ComponentActivity() {
                             }
                         )
                     }
+
+                    JackScreen.WEBSITE -> {
+                        WebsiteForgeScreen(
+                            settings = settings,
+                            onBack = {
+                                currentScreen = JackScreen.SETTINGS
+                            }
+                        )
+                    }
                 }
             }
         }
@@ -185,7 +197,8 @@ fun SettingsScreen(
     onMemory: () -> Unit,
     onVoice: () -> Unit,
     onPhone: () -> Unit,
-    onPdf: () -> Unit
+    onPdf: () -> Unit,
+    onWebsite: () -> Unit
 ) {
     Column(
         modifier = Modifier
@@ -365,6 +378,33 @@ fun SettingsScreen(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Text("Open JACK PDF Reader")
+            }
+        }
+
+        Spacer(Modifier.height(16.dp))
+
+        SettingCard {
+            Text(
+                "Website Forge",
+                fontSize = 19.sp,
+                fontWeight = FontWeight.Bold
+            )
+
+            Spacer(Modifier.height(8.dp))
+
+            Text(
+                "Apna idea likhein aur JACK se website generate karwayein.",
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                fontSize = 13.sp
+            )
+
+            Spacer(Modifier.height(10.dp))
+
+            Button(
+                onClick = onWebsite,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text("Open Website Forge")
             }
         }
 
