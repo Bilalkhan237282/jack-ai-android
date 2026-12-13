@@ -21,9 +21,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.launch
 import kotlin.math.cos
 import kotlin.math.sin
 import kotlin.math.PI
@@ -37,7 +39,17 @@ fun FloatingJackOrb(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    var femaleMode by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+    val repository = remember(context) {
+        SettingsRepository(context)
+    }
+
+    val settings by repository.settings.collectAsState(
+        initial = JackSettings()
+    )
+
+    val scope = rememberCoroutineScope()
+    val femaleMode = settings.femaleMode
 
     val transition = rememberInfiniteTransition(label = "jackMascot")
 
@@ -301,12 +313,14 @@ fun FloatingJackOrb(
             drawCircle(
                 color = Color.White,
                 radius = p(0.8f),
-                center = Offset(cx - p(7.5f), cy - p(2.8f))
+                center = Offset(cx - p(7.5f), cy - p(2.8f)
+                )
             )
             drawCircle(
                 color = Color.White,
                 radius = p(0.8f),
-                center = Offset(cx + p(8.5f), cy - p(2.8f))
+                center = Offset(cx + p(8.5f), cy - p(2.8f)
+                )
             )
 
             // Nose
@@ -353,7 +367,11 @@ fun FloatingJackOrb(
             )
 
             TextButton(
-                onClick = { femaleMode = !femaleMode },
+                onClick = {
+                    scope.launch {
+                        repository.setFemaleMode(!femaleMode)
+                    }
+                },
                 contentPadding = PaddingValues(
                     horizontal = 5.dp,
                     vertical = 0.dp
