@@ -12,14 +12,14 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.text.font.FontWeight
 import kotlinx.coroutines.launch
 import java.util.UUID
 
 private enum class JackScreen {
-    CHAT, SETTINGS, HISTORY, MEMORY, VOICE, PHONE, PDF, WEBSITE
+    CHAT, SETTINGS, HISTORY, MEMORY, VOICE, PHONE, PDF, WEBSITE, AUTOMATION
 }
 
 class MainActivity : ComponentActivity() {
@@ -74,8 +74,7 @@ class MainActivity : ComponentActivity() {
                                     currentScreen = JackScreen.HISTORY
                                 },
                                 onNewChat = {
-                                    activeChatId =
-                                        UUID.randomUUID().toString()
+                                    activeChatId = UUID.randomUUID().toString()
                                 }
                             )
                         }
@@ -119,6 +118,9 @@ class MainActivity : ComponentActivity() {
                             },
                             onWebsite = {
                                 currentScreen = JackScreen.WEBSITE
+                            },
+                            onAutomation = {
+                                currentScreen = JackScreen.AUTOMATION
                             }
                         )
                     }
@@ -180,6 +182,15 @@ class MainActivity : ComponentActivity() {
                             }
                         )
                     }
+
+                    JackScreen.AUTOMATION -> {
+                        AutomationScreen(
+                            settings = settings,
+                            onBack = {
+                                currentScreen = JackScreen.SETTINGS
+                            }
+                        )
+                    }
                 }
             }
         }
@@ -198,7 +209,8 @@ fun SettingsScreen(
     onVoice: () -> Unit,
     onPhone: () -> Unit,
     onPdf: () -> Unit,
-    onWebsite: () -> Unit
+    onWebsite: () -> Unit,
+    onAutomation: () -> Unit
 ) {
     Column(
         modifier = Modifier
@@ -219,28 +231,14 @@ fun SettingsScreen(
         Spacer(Modifier.height(24.dp))
 
         SettingCard {
-            Text(
-                "Appearance",
-                fontSize = 19.sp,
-                fontWeight = FontWeight.Bold
-            )
-
-            Spacer(Modifier.height(12.dp))
+            Text("Appearance", fontSize = 19.sp, fontWeight = FontWeight.Bold)
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column {
-                    Text("Dark Theme")
-                    Text(
-                        if (settings.darkTheme) "Enabled" else "Disabled",
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        fontSize = 13.sp
-                    )
-                }
-
+                Text("Dark Theme")
                 Switch(
                     checked = settings.darkTheme,
                     onCheckedChange = onThemeChange
@@ -251,22 +249,11 @@ fun SettingsScreen(
         Spacer(Modifier.height(16.dp))
 
         SettingCard {
-            Text(
-                "Language",
-                fontSize = 19.sp,
-                fontWeight = FontWeight.Bold
-            )
-
-            Spacer(Modifier.height(12.dp))
-
+            Text("Language", fontSize = 19.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(10.dp))
             ChoiceMenu(
                 current = settings.language,
-                choices = listOf(
-                    "Auto",
-                    "Roman Urdu",
-                    "English",
-                    "Hindi"
-                ),
+                choices = listOf("Auto", "Roman Urdu", "English", "Hindi"),
                 onSelect = onLanguageChange
             )
         }
@@ -274,27 +261,14 @@ fun SettingsScreen(
         Spacer(Modifier.height(16.dp))
 
         SettingCard {
-            Text(
-                "AI Personality",
-                fontSize = 19.sp,
-                fontWeight = FontWeight.Bold
-            )
-
-            Spacer(Modifier.height(12.dp))
-
+            Text("AI Personality", fontSize = 19.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(10.dp))
             ChoiceMenu(
                 current = settings.personality,
                 choices = listOf(
-                    "Friendly",
-                    "Professional",
-                    "Funny",
-                    "Calm",
-                    "Teacher",
-                    "Creative",
-                    "Concise",
-                    "Motivational",
-                    "Tech Expert",
-                    "Storyteller"
+                    "Friendly", "Professional", "Funny", "Calm",
+                    "Teacher", "Creative", "Concise", "Motivational",
+                    "Tech Expert", "Storyteller"
                 ),
                 onSelect = onPersonalityChange
             )
@@ -303,49 +277,23 @@ fun SettingsScreen(
         Spacer(Modifier.height(16.dp))
 
         SettingCard {
-            Text(
-                "Voice Assistant",
-                fontSize = 19.sp,
-                fontWeight = FontWeight.Bold
-            )
-
+            Text("Voice Assistant", fontSize = 19.sp, fontWeight = FontWeight.Bold)
+            Text("JACK se bol kar baat karein.")
             Spacer(Modifier.height(8.dp))
-
-            Text(
-                "JACK se bol kar baat karein aur jawab awaaz mein sunein.",
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                fontSize = 13.sp
-            )
-
-            Spacer(Modifier.height(10.dp))
-
             Button(
                 onClick = onVoice,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Text("Open JACK Voice Assistant")
+                Text("Open Voice Assistant")
             }
         }
 
         Spacer(Modifier.height(16.dp))
 
         SettingCard {
-            Text(
-                "Phone Controls",
-                fontSize = 19.sp,
-                fontWeight = FontWeight.Bold
-            )
-
+            Text("Phone Controls", fontSize = 19.sp, fontWeight = FontWeight.Bold)
+            Text("Phone apps aur settings ke shortcuts.")
             Spacer(Modifier.height(8.dp))
-
-            Text(
-                "WhatsApp, YouTube, Camera aur Phone Settings open karein.",
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                fontSize = 13.sp
-            )
-
-            Spacer(Modifier.height(10.dp))
-
             Button(
                 onClick = onPhone,
                 modifier = Modifier.fillMaxWidth()
@@ -357,49 +305,23 @@ fun SettingsScreen(
         Spacer(Modifier.height(16.dp))
 
         SettingCard {
-            Text(
-                "PDF Reader",
-                fontSize = 19.sp,
-                fontWeight = FontWeight.Bold
-            )
-
+            Text("PDF Reader", fontSize = 19.sp, fontWeight = FontWeight.Bold)
+            Text("PDF documents parhein aur un par sawal karein.")
             Spacer(Modifier.height(8.dp))
-
-            Text(
-                "PDF documents read karein, summary lein aur JACK se sawalat poochhein.",
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                fontSize = 13.sp
-            )
-
-            Spacer(Modifier.height(10.dp))
-
             Button(
                 onClick = onPdf,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Text("Open JACK PDF Reader")
+                Text("Open PDF Reader")
             }
         }
 
         Spacer(Modifier.height(16.dp))
 
         SettingCard {
-            Text(
-                "Website Forge",
-                fontSize = 19.sp,
-                fontWeight = FontWeight.Bold
-            )
-
+            Text("Website Forge", fontSize = 19.sp, fontWeight = FontWeight.Bold)
+            Text("Ideas se website ka code generate karein.")
             Spacer(Modifier.height(8.dp))
-
-            Text(
-                "Apna idea likhein aur JACK se website generate karwayein.",
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                fontSize = 13.sp
-            )
-
-            Spacer(Modifier.height(10.dp))
-
             Button(
                 onClick = onWebsite,
                 modifier = Modifier.fillMaxWidth()
@@ -411,33 +333,41 @@ fun SettingsScreen(
         Spacer(Modifier.height(16.dp))
 
         SettingCard {
-            Text(
-                "Your Data",
-                fontSize = 19.sp,
-                fontWeight = FontWeight.Bold
-            )
-
+            Text("AI Automation", fontSize = 19.sp, fontWeight = FontWeight.Bold)
+            Text("Tasks ke liye step-by-step workflows banwayein.")
             Spacer(Modifier.height(8.dp))
+            Button(
+                onClick = onAutomation,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text("Open AI Automation")
+            }
+        }
+
+        Spacer(Modifier.height(16.dp))
+
+        SettingCard {
+            Text("Your Data", fontSize = 19.sp, fontWeight = FontWeight.Bold)
 
             Button(
                 onClick = onHistory,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Text("Open Chat History")
+                Text("Chat History")
             }
 
             OutlinedButton(
                 onClick = onMemory,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Text("Open Smart Memory")
+                Text("Smart Memory")
             }
         }
 
         Spacer(Modifier.height(24.dp))
 
         Text(
-            "Settings and saved chats are stored on this device.",
+            "Your settings are stored on this device.",
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             fontSize = 13.sp
         )
@@ -465,19 +395,14 @@ fun ChoiceMenu(
     choices: List<String>,
     onSelect: (String) -> Unit
 ) {
-    var expanded by remember {
-        mutableStateOf(false)
-    }
+    var expanded by remember { mutableStateOf(false) }
 
     Box {
         OutlinedButton(
             onClick = { expanded = true },
             modifier = Modifier.fillMaxWidth()
         ) {
-            Text(
-                current,
-                modifier = Modifier.weight(1f)
-            )
+            Text(current, modifier = Modifier.weight(1f))
             Text("▼")
         }
 
