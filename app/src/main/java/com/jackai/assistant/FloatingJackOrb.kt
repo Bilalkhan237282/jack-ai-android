@@ -18,201 +18,327 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlin.math.cos
+import kotlin.math.sin
+import kotlin.math.PI
+
+private val JackRed = Color(0xFFFF263D)
+private val JackDark = Color(0xFF100509)
+private val JackBlack = Color(0xFF050507)
 
 @Composable
 fun FloatingJackOrb(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    var femaleTheme by remember {
-        mutableStateOf(false)
-    }
+    var femaleMode by remember { mutableStateOf(false) }
 
-    val primary = if (femaleTheme) {
-        Color(0xFFFF62C8)
-    } else {
-        Color(0xFF16C8FF)
-    }
-
-    val secondary = if (femaleTheme) {
-        Color(0xFF9B70FF)
-    } else {
-        Color(0xFF176BFF)
-    }
-
-    val transition = rememberInfiniteTransition(label = "jackOrb")
+    val transition = rememberInfiniteTransition(label = "jackMascot")
 
     val pulse by transition.animateFloat(
-        initialValue = 0.92f,
+        initialValue = 0.96f,
         targetValue = 1.04f,
         animationSpec = infiniteRepeatable(
-            animation = tween(1300),
+            animation = tween(1200),
             repeatMode = RepeatMode.Reverse
         ),
-        label = "orbPulse"
+        label = "pulse"
     )
 
     val rotation by transition.animateFloat(
         initialValue = 0f,
         targetValue = 360f,
         animationSpec = infiniteRepeatable(
-            animation = tween(6000)
+            animation = tween(7000)
         ),
-        label = "orbRotation"
-    )
-
-    val reverseRotation by transition.animateFloat(
-        initialValue = 360f,
-        targetValue = 0f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(8500)
-        ),
-        label = "orbReverseRotation"
+        label = "rotation"
     )
 
     Column(
-        modifier = modifier.width(100.dp),
+        modifier = modifier.width(104.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Box(
-            modifier = Modifier.size(88.dp),
-            contentAlignment = Alignment.Center
+        Canvas(
+            modifier = Modifier
+                .size(94.dp)
+                .clickable { onClick() }
         ) {
-            Canvas(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .clickable { onClick() }
-            ) {
-                val center = Offset(
-                    x = size.width / 2f,
-                    y = size.height / 2f
-                )
+            val cx = size.width / 2f
+            val cy = size.height / 2f
+            val unit = size.minDimension / 100f
 
-                val radius = size.minDimension * 0.43f * pulse
+            fun p(value: Float) = value * unit
 
-                // Outer blue/pink glow
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        colors = listOf(
-                            primary.copy(alpha = 0.42f),
-                            secondary.copy(alpha = 0.18f),
-                            Color.Transparent
-                        ),
-                        center = center,
-                        radius = size.minDimension * 0.52f
+            // Red neon background glow
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(
+                        JackRed.copy(alpha = 0.42f),
+                        JackRed.copy(alpha = 0.12f),
+                        Color.Transparent
                     ),
-                    radius = size.minDimension * 0.50f,
-                    center = center
-                )
+                    center = Offset(cx, cy),
+                    radius = p(49f)
+                ),
+                radius = p(49f),
+                center = Offset(cx, cy)
+            )
 
-                // Main orb body
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        colors = listOf(
-                            Color.White.copy(alpha = 0.95f),
-                            primary,
-                            secondary,
-                            Color(0xFF07152F)
-                        ),
-                        center = Offset(
-                            center.x - radius * 0.25f,
-                            center.y - radius * 0.30f
-                        ),
-                        radius = radius * 1.65f
+            // Dark orb
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(
+                        Color(0xFF351018),
+                        JackDark,
+                        JackBlack
                     ),
-                    radius = radius,
-                    center = center
-                )
+                    center = Offset(cx - p(10f), cy - p(12f)),
+                    radius = p(48f)
+                ),
+                radius = p(40f * pulse),
+                center = Offset(cx, cy)
+            )
 
-                // Outer orbit ring
-                drawArc(
-                    brush = Brush.sweepGradient(
-                        colors = listOf(
-                            Color.Transparent,
-                            primary,
-                            Color.White,
-                            secondary,
-                            Color.Transparent
-                        ),
-                        center = center
+            // Rotating red neon ring
+            drawArc(
+                brush = Brush.sweepGradient(
+                    colors = listOf(
+                        Color.Transparent,
+                        JackRed,
+                        Color.White,
+                        JackRed,
+                        Color.Transparent
                     ),
-                    startAngle = rotation,
-                    sweepAngle = 245f,
-                    useCenter = false,
-                    topLeft = Offset(
-                        center.x - radius * 1.12f,
-                        center.y - radius * 1.12f
-                    ),
-                    size = Size(radius * 2.24f, radius * 2.24f),
-                    style = Stroke(
-                        width = 2.5.dp.toPx(),
-                        cap = StrokeCap.Round
-                    )
-                )
+                    center = Offset(cx, cy)
+                ),
+                startAngle = rotation,
+                sweepAngle = 285f,
+                useCenter = false,
+                topLeft = Offset(cx - p(43f), cy - p(43f)),
+                size = Size(p(86f), p(86f)),
+                style = Stroke(p(2.5f))
+            )
 
-                // Inner orbit ring
-                drawArc(
-                    color = Color.White.copy(alpha = 0.75f),
-                    startAngle = reverseRotation,
-                    sweepAngle = 115f,
-                    useCenter = false,
-                    topLeft = Offset(
-                        center.x - radius * 0.78f,
-                        center.y - radius * 0.78f
-                    ),
-                    size = Size(radius * 1.56f, radius * 1.56f),
-                    style = Stroke(
-                        width = 1.5.dp.toPx(),
-                        cap = StrokeCap.Round
-                    )
+            // Hoodie shoulders
+            val hoodie = Path().apply {
+                moveTo(cx - p(25f), cy + p(32f))
+                quadraticTo(
+                    cx - p(22f), cy + p(17f),
+                    cx, cy + p(18f)
                 )
-
-                // Orbit light points
-                val orbitRadius = radius * 1.10f
-                val angle1 = Math.toRadians(rotation.toDouble())
-                val angle2 = Math.toRadians(
-                    (rotation + 180f).toDouble()
+                quadraticTo(
+                    cx + p(22f), cy + p(17f),
+                    cx + p(25f), cy + p(32f)
                 )
+                close()
+            }
 
-                drawCircle(
-                    color = Color.White,
-                    radius = 3.dp.toPx(),
-                    center = Offset(
-                        center.x + kotlin.math.cos(angle1).toFloat() * orbitRadius,
-                        center.y + kotlin.math.sin(angle1).toFloat() * orbitRadius
-                    )
+            drawPath(
+                path = hoodie,
+                brush = Brush.verticalGradient(
+                    listOf(Color(0xFF3B1118), JackBlack),
+                    startY = cy + p(15f),
+                    endY = cy + p(38f)
                 )
+            )
 
-                drawCircle(
-                    color = primary,
-                    radius = 2.5.dp.toPx(),
-                    center = Offset(
-                        center.x + kotlin.math.cos(angle2).toFloat() * orbitRadius,
-                        center.y + kotlin.math.sin(angle2).toFloat() * orbitRadius
+            // Hoodie red collar
+            drawArc(
+                color = JackRed,
+                startAngle = 15f,
+                sweepAngle = 150f,
+                useCenter = false,
+                topLeft = Offset(cx - p(13f), cy + p(16f)),
+                size = Size(p(26f), p(18f)),
+                style = Stroke(p(2f))
+            )
+
+            // Girl's long hair behind face
+            if (femaleMode) {
+                val hair = Path().apply {
+                    moveTo(cx - p(24f), cy - p(19f))
+                    quadraticTo(
+                        cx - p(34f), cy + p(4f),
+                        cx - p(27f), cy + p(29f)
                     )
+                    lineTo(cx - p(17f), cy + p(25f))
+                    lineTo(cx - p(17f), cy - p(12f))
+                    close()
+
+                    moveTo(cx + p(24f), cy - p(19f))
+                    quadraticTo(
+                        cx + p(34f), cy + p(4f),
+                        cx + p(27f), cy + p(29f)
+                    )
+                    lineTo(cx + p(17f), cy + p(25f))
+                    lineTo(cx + p(17f), cy - p(12f))
+                    close()
+                }
+
+                drawPath(
+                    hair,
+                    color = Color(0xFF160A0C)
                 )
-
-                // Small highlight
-                drawCircle(
-                    color = Color.White.copy(alpha = 0.65f),
-                    radius = radius * 0.13f,
-                    center = Offset(
-                        center.x - radius * 0.30f,
-                        center.y - radius * 0.38f
-                    )
+                drawPath(
+                    hair,
+                    color = JackRed,
+                    style = Stroke(p(1.5f))
                 )
             }
 
-            Text(
-                text = "J",
+            // Headphones band
+            drawArc(
+                color = JackRed,
+                startAngle = 180f,
+                sweepAngle = 180f,
+                useCenter = false,
+                topLeft = Offset(cx - p(29f), cy - p(35f)),
+                size = Size(p(58f), p(53f)),
+                style = Stroke(
+                    width = p(5f),
+                    cap = StrokeCap.Round
+                )
+            )
+
+            // Head
+            drawOval(
+                color = Color(0xFFFFC69F),
+                topLeft = Offset(cx - p(20f), cy - p(23f)),
+                size = Size(p(40f), p(48f))
+            )
+
+            // Ears
+            drawCircle(
+                color = Color(0xFFFFB78F),
+                radius = p(5f),
+                center = Offset(cx - p(20f), cy - p(2f))
+            )
+            drawCircle(
+                color = Color(0xFFFFB78F),
+                radius = p(5f),
+                center = Offset(cx + p(20f), cy - p(2f))
+            )
+
+            // Hair style
+            val hairTop = Path().apply {
+                moveTo(cx - p(21f), cy - p(13f))
+
+                if (femaleMode) {
+                    quadraticTo(
+                        cx - p(25f), cy - p(37f),
+                        cx, cy - p(34f)
+                    )
+                    quadraticTo(
+                        cx + p(24f), cy - p(35f),
+                        cx + p(21f), cy - p(12f)
+                    )
+                    quadraticTo(
+                        cx + p(7f), cy - p(24f),
+                        cx, cy - p(20f)
+                    )
+                    quadraticTo(
+                        cx - p(10f), cy - p(28f),
+                        cx - p(21f), cy - p(13f)
+                    )
+                } else {
+                    lineTo(cx - p(23f), cy - p(27f))
+                    lineTo(cx - p(10f), cy - p(24f))
+                    lineTo(cx - p(3f), cy - p(35f))
+                    lineTo(cx + p(4f), cy - p(25f))
+                    lineTo(cx + p(18f), cy - p(29f))
+                    lineTo(cx + p(22f), cy - p(12f))
+                    quadraticTo(
+                        cx, cy - p(23f),
+                        cx - p(21f), cy - p(13f)
+                    )
+                }
+                close()
+            }
+
+            drawPath(
+                hairTop,
+                color = Color(0xFF171014)
+            )
+            drawPath(
+                hairTop,
+                color = JackRed.copy(alpha = 0.8f),
+                style = Stroke(p(1.2f))
+            )
+
+            // Headphone ear cups
+            drawRoundRect(
+                color = JackRed,
+                topLeft = Offset(cx - p(31f), cy - p(9f)),
+                size = Size(p(9f), p(20f)),
+                cornerRadius = androidx.compose.ui.geometry.CornerRadius(p(4f))
+            )
+            drawRoundRect(
+                color = JackRed,
+                topLeft = Offset(cx + p(22f), cy - p(9f)),
+                size = Size(p(9f), p(20f)),
+                cornerRadius = androidx.compose.ui.geometry.CornerRadius(p(4f))
+            )
+
+            // Eyes
+            drawCircle(
+                color = Color(0xFF241417),
+                radius = p(2.2f),
+                center = Offset(cx - p(8f), cy - p(2f))
+            )
+            drawCircle(
+                color = Color(0xFF241417),
+                radius = p(2.2f),
+                center = Offset(cx + p(8f), cy - p(2f))
+            )
+
+            // Eye highlights
+            drawCircle(
                 color = Color.White,
-                fontSize = 27.sp,
-                fontWeight = FontWeight.ExtraBold
+                radius = p(0.8f),
+                center = Offset(cx - p(7.5f), cy - p(2.8f))
+            )
+            drawCircle(
+                color = Color.White,
+                radius = p(0.8f),
+                center = Offset(cx + p(8.5f), cy - p(2.8f))
+            )
+
+            // Nose
+            drawCircle(
+                color = Color(0xFFEBA27F),
+                radius = p(1.3f),
+                center = Offset(cx, cy + p(5f))
+            )
+
+            // Friendly smile
+            drawArc(
+                color = Color(0xFF9B3540),
+                startAngle = 15f,
+                sweepAngle = 150f,
+                useCenter = false,
+                topLeft = Offset(cx - p(6f), cy + p(5f)),
+                size = Size(p(12f), p(8f)),
+                style = Stroke(
+                    width = p(1.8f),
+                    cap = StrokeCap.Round
+                )
+            )
+
+            // Small red orbit light
+            val angle = rotation * PI / 180.0
+            drawCircle(
+                color = Color.White,
+                radius = p(2f),
+                center = Offset(
+                    cx + cos(angle).toFloat() * p(43f),
+                    cy + sin(angle).toFloat() * p(43f)
+                )
             )
         }
 
@@ -221,22 +347,23 @@ fun FloatingJackOrb(
         ) {
             Text(
                 text = "JACK",
-                color = primary,
+                color = JackRed,
                 fontSize = 12.sp,
-                fontWeight = FontWeight.Bold
+                fontWeight = FontWeight.ExtraBold
             )
 
             TextButton(
-                onClick = { femaleTheme = !femaleTheme },
+                onClick = { femaleMode = !femaleMode },
                 contentPadding = PaddingValues(
-                    horizontal = 4.dp,
+                    horizontal = 5.dp,
                     vertical = 0.dp
                 )
             ) {
                 Text(
-                    if (femaleTheme) "F" else "M",
+                    text = if (femaleMode) "FEMALE" else "MALE",
                     color = Color.White,
-                    fontSize = 11.sp
+                    fontSize = 9.sp,
+                    fontWeight = FontWeight.Bold
                 )
             }
         }
