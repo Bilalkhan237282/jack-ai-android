@@ -29,6 +29,7 @@ class VoiceForegroundService : Service() {
 
         private const val CHANNEL_ID = "jack_background_voice"
         private const val NOTIFICATION_ID = 701
+        private const val MAX_RETRIES = 5
     }
 
     private val handler = Handler(Looper.getMainLooper())
@@ -40,6 +41,8 @@ class VoiceForegroundService : Service() {
     private var isSpeaking = false
     private var isStopped = false
     private var thinking = false
+    private var retryCount = 0
+    private var retryScheduled = false
 
     private val messages = mutableListOf<JackChatMessage>()
     private val sessionId = "background-" + UUID.randomUUID()
@@ -65,8 +68,9 @@ class VoiceForegroundService : Service() {
             }
 
             ACTION_START, null -> {
-                if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO)
-                    != android.content.pm.PackageManager.PERMISSION_GRANTED
+                if (
+                    checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) !=
+                    android.content.pm.PackageManager.PERMISSION_GRANTED
                 ) {
                     stopSelf()
                     return START_NOT_STICKY
@@ -88,7 +92,7 @@ class VoiceForegroundService : Service() {
                 "JACK Background Voice",
                 NotificationManager.IMPORTANCE_LOW
             ).apply {
-                description = "Shows when JACK background voice is active."
+                description = "JACK background voice status"
             }
 
             getSystemService(NotificationManager::class.java)
@@ -96,7 +100,7 @@ class VoiceForegroundService : Service() {
         }
     }
 
-    private fun buildNotification(): Notification {
+    private fun buildNotification(message: String): Notification {
         val stopIntent = Intent(this, VoiceForegroundService::class.java).apply {
             action = ACTION_STOP
         }
@@ -111,7 +115,7 @@ class VoiceForegroundService : Service() {
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_btn_speak_now)
             .setContentTitle("JACK voice is active")
-            .setContentText("Background listening is on. Tap Stop to turn it off.")
+            .setContentText(message)
             .setOngoing(true)
             .setCategory(NotificationCompat.CATEGORY_SERVICE)
             .addAction(
@@ -123,7 +127,9 @@ class VoiceForegroundService : Service() {
     }
 
     private fun startVoiceForeground() {
-        val notification = buildNotification()
+        val notification = buildNotification(
+            "Background listening is on. Tap Stop to turn it off."
+        )
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             startForeground(
@@ -134,6 +140,13 @@ class VoiceForegroundService : Service() {
         } else {
             startForeground(NOTIFICATION_ID, notification)
         }
+    }
+
+    private fun updateNotificationText(message: String) {
+        val notification = buildNotification(message)
+
+        getSystemService(NotificationManager::class.java)
+            .notify(NOTIFICATION_ID, notification)
     }
 
     private fun initializeTts() {
@@ -181,15 +194,21 @@ class VoiceForegroundService : Service() {
     }
 
     private fun startRecognition() {
-        if (isStopped || isListening || isSpeaking || thinking) return
+        if (
+            isStopped ||
+            isListening ||
+            isSpeaking ||
+            thinking
+        ) return
 
         if (!SpeechRecognizer.isRecognitionAvailable(this)) {
             updateNotificationText("Speech recognition is unavailable")
             return
         }
 
-        if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO)
-            != android.content.pm.PackageManager.PERMISSION_GRANTED
+        if (
+            checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) !=
+            android.content.pm.PackageManager.PERMISSION_GRANTED
         ) {
             stopVoiceService()
             return
@@ -203,6 +222,8 @@ class VoiceForegroundService : Service() {
                 object : RecognitionListener {
                     override fun onReadyForSpeech(params: android.os.Bundle?) {
                         isListening = true
+                        retryCount = 0
+                        retryScheduled = false
                         updateNotificationText("Listening for your voice")
                     }
 
@@ -220,16 +241,15 @@ class VoiceForegroundService : Service() {
 
                     override fun onError(error: Int) {
                         isListening = false
+
                         if (!isStopped && !thinking && !isSpeaking) {
-                            handler.postDelayed(
-                                { startRecognition() },
-                                1200
-                            )
+                            scheduleRetry()
                         }
                     }
 
                     override fun onResults(results: android.os.Bundle?) {
                         isListening = false
+                        retryCount = 0
 
                         val spoken = results
                             ?.getStringArrayList(
@@ -246,6 +266,7 @@ class VoiceForegroundService : Service() {
                     }
 
                     override fun onPartialResults(results: android.os.Bundle?) {}
+
                     override fun onEvent(
                         eventType: Int,
                         params: android.os.Bundle?
@@ -270,10 +291,41 @@ class VoiceForegroundService : Service() {
 
             recognizer?.startListening(speechIntent)
 
-        } catch (e: Exception) {
+        } catch (_: Exception) {
             isListening = false
-            handler.postDelayed({ startRecognition() }, 1800)
+            scheduleRetry()
         }
+    }
+
+    private fun scheduleRetry() {
+        if (
+            isStopped ||
+            thinking ||
+            isSpeaking ||
+            retryScheduled
+        ) return
+
+        if (retryCount >= MAX_RETRIES) {
+            updateNotificationText(
+                "Listening paused. Restart JACK voice from the app."
+            )
+            return
+        }
+
+        retryScheduled = true
+        retryCount++
+
+        val delay = (1000L shl (retryCount - 1)).coerceAtMost(16000L)
+
+        updateNotificationText("Reconnecting voice service...")
+
+        handler.postDelayed({
+            retryScheduled = false
+
+            if (!isStopped && !thinking && !isSpeaking) {
+                startRecognition()
+            }
+        }, delay)
     }
 
     private fun askJack(spoken: String) {
@@ -310,6 +362,8 @@ class VoiceForegroundService : Service() {
             },
             onError = { error ->
                 handler.post {
+                    if (isStopped) return@post
+
                     thinking = false
                     messages[assistantIndex] = JackChatMessage(
                         "assistant",
@@ -322,6 +376,8 @@ class VoiceForegroundService : Service() {
             },
             onComplete = {
                 handler.post {
+                    if (isStopped) return@post
+
                     thinking = false
 
                     val reply = synchronized(replyBuilder) {
@@ -363,22 +419,16 @@ class VoiceForegroundService : Service() {
         }, 700)
     }
 
-    private fun updateNotificationText(message: String) {
-        val notification = NotificationCompat.Builder(this, CHANNEL_ID)
-            .setSmallIcon(android.R.drawable.ic_btn_speak_now)
-            .setContentTitle("JACK voice is active")
-            .setContentText(message)
-            .setOngoing(true)
-            .setCategory(NotificationCompat.CATEGORY_SERVICE)
-            .build()
-
-        getSystemService(NotificationManager::class.java)
-            .notify(NOTIFICATION_ID, notification)
-    }
-
     private fun stopVoiceService() {
+        if (isStopped) {
+            stopSelf()
+            return
+        }
+
         isStopped = true
         isListening = false
+        thinking = false
+        retryScheduled = false
         handler.removeCallbacksAndMessages(null)
 
         try {
