@@ -1,6 +1,9 @@
+
 package com.jackai.assistant
 
 import android.content.Context
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
@@ -8,48 +11,57 @@ import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
-private val Context.jackDataStore by preferencesDataStore(
-    name = "jack_ai_settings"
-)
+private val Context.jackSettingsDataStore: DataStore<Preferences> by
+    preferencesDataStore(name = "jack_ai_settings")
 
 data class JackSettings(
     val darkTheme: Boolean = true,
     val language: String = "Auto",
-    val personality: String = "Friendly"
+    val personality: String = "Friendly",
+    val femaleMode: Boolean = false
 )
 
-class SettingsRepository(private val context: Context) {
+class SettingsRepository(context: Context) {
 
-    private object Keys {
-        val DARK_THEME = booleanPreferencesKey("dark_theme")
-        val LANGUAGE = stringPreferencesKey("language")
-        val PERSONALITY = stringPreferencesKey("personality")
+    private val dataStore = context.applicationContext.jackSettingsDataStore
+
+    val settings: Flow<JackSettings> = dataStore.data.map { preferences ->
+        JackSettings(
+            darkTheme = preferences[DARK_THEME] ?: true,
+            language = preferences[LANGUAGE] ?: "Auto",
+            personality = preferences[PERSONALITY] ?: "Friendly",
+            femaleMode = preferences[FEMALE_MODE] ?: false
+        )
     }
 
-    val settings: Flow<JackSettings> =
-        context.jackDataStore.data.map { preferences ->
-            JackSettings(
-                darkTheme = preferences[Keys.DARK_THEME] ?: true,
-                language = preferences[Keys.LANGUAGE] ?: "Auto",
-                personality = preferences[Keys.PERSONALITY] ?: "Friendly"
-            )
-        }
-
     suspend fun setDarkTheme(enabled: Boolean) {
-        context.jackDataStore.edit {
-            it[Keys.DARK_THEME] = enabled
+        dataStore.edit { preferences ->
+            preferences[DARK_THEME] = enabled
         }
     }
 
     suspend fun setLanguage(language: String) {
-        context.jackDataStore.edit {
-            it[Keys.LANGUAGE] = language
+        dataStore.edit { preferences ->
+            preferences[LANGUAGE] = language
         }
     }
 
     suspend fun setPersonality(personality: String) {
-        context.jackDataStore.edit {
-            it[Keys.PERSONALITY] = personality
+        dataStore.edit { preferences ->
+            preferences[PERSONALITY] = personality
         }
+    }
+
+    suspend fun setFemaleMode(enabled: Boolean) {
+        dataStore.edit { preferences ->
+            preferences[FEMALE_MODE] = enabled
+        }
+    }
+
+    companion object {
+        private val DARK_THEME = booleanPreferencesKey("dark_theme")
+        private val LANGUAGE = stringPreferencesKey("language")
+        private val PERSONALITY = stringPreferencesKey("personality")
+        private val FEMALE_MODE = booleanPreferencesKey("female_mode")
     }
 }
