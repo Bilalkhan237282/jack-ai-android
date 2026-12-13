@@ -63,20 +63,35 @@ class MainActivity : ComponentActivity() {
 
                     JackScreen.CHAT -> {
                         key(activeChatId) {
-                            ChatScreen(
-                                settings = settings,
-                                store = localStore,
-                                sessionId = activeChatId,
-                                onSettings = {
-                                    currentScreen = JackScreen.SETTINGS
-                                },
-                                onHistory = {
-                                    currentScreen = JackScreen.HISTORY
-                                },
-                                onNewChat = {
-                                    activeChatId = UUID.randomUUID().toString()
-                                }
-                            )
+                            Box(Modifier.fillMaxSize()) {
+                                ChatScreen(
+                                    settings = settings,
+                                    store = localStore,
+                                    sessionId = activeChatId,
+                                    onSettings = {
+                                        currentScreen = JackScreen.SETTINGS
+                                    },
+                                    onHistory = {
+                                        currentScreen = JackScreen.HISTORY
+                                    },
+                                    onNewChat = {
+                                        activeChatId =
+                                            UUID.randomUUID().toString()
+                                    }
+                                )
+
+                                FloatingJackOrb(
+                                    onClick = {
+                                        currentScreen = JackScreen.VOICE
+                                    },
+                                    modifier = Modifier
+                                        .align(Alignment.BottomEnd)
+                                        .padding(
+                                            end = 14.dp,
+                                            bottom = 88.dp
+                                        )
+                                )
+                            }
                         }
                     }
 
@@ -152,7 +167,7 @@ class MainActivity : ComponentActivity() {
                             settings = settings,
                             store = localStore,
                             onBack = {
-                                currentScreen = JackScreen.SETTINGS
+                                currentScreen = JackScreen.CHAT
                             }
                         )
                     }
