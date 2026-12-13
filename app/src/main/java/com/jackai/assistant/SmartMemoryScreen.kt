@@ -1,3 +1,4 @@
+
 package com.jackai.assistant
 
 import androidx.compose.foundation.layout.*
@@ -18,6 +19,7 @@ fun SmartMemoryScreen(
     var draft by remember { mutableStateOf("") }
     var pendingMemory by remember { mutableStateOf<String?>(null) }
     var showClearDialog by remember { mutableStateOf(false) }
+    var saveError by remember { mutableStateOf("") }
 
     Column(Modifier.fillMaxSize().padding(16.dp)) {
         TextButton(onClick = onBack) { Text("Back") }
@@ -27,39 +29,67 @@ fun SmartMemoryScreen(
         Spacer(Modifier.height(12.dp))
 
         Card(Modifier.fillMaxWidth()) {
-            Row(Modifier.fillMaxWidth().padding(14.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+            Row(
+                Modifier.fillMaxWidth().padding(14.dp),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
                 Column(Modifier.weight(1f)) {
                     Text("Smart Memory")
                     Text("Saved memories replies mein tabhi use hongi jab ON ho.")
                 }
-                Switch(checked = enabled, onCheckedChange = {
-                    enabled = it
-                    store.setMemoryEnabled(it)
-                })
+                Switch(
+                    checked = enabled,
+                    onCheckedChange = {
+                        enabled = it
+                        store.setMemoryEnabled(it)
+                    }
+                )
             }
         }
 
         Spacer(Modifier.height(16.dp))
         OutlinedTextField(
             value = draft,
-            onValueChange = { if (it.length <= 300) draft = it },
+            onValueChange = {
+                if (it.length <= 300) draft = it
+                saveError = ""
+            },
             modifier = Modifier.fillMaxWidth(),
             label = { Text("Memory you want JACK to remember") },
             placeholder = { Text("Example: Reply to me in Roman Urdu.") },
             supportingText = { Text("${draft.length}/300") }
         )
+        if (saveError.isNotBlank()) {
+            Text(
+                saveError,
+                color = MaterialTheme.colorScheme.error,
+                style = MaterialTheme.typography.bodySmall
+            )
+        }
+        Text(
+            "Passwords, OTPs, phone/email, CNIC, card numbers aur exact home address save na karein.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
         Button(
-            onClick = { pendingMemory = draft.trim() },
+            onClick = {
+                saveError = ""
+                pendingMemory = draft.trim()
+            },
             enabled = draft.isNotBlank(),
             modifier = Modifier.fillMaxWidth()
         ) { Text("Review and save memory") }
 
         Spacer(Modifier.height(12.dp))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
             Text("Approved memories", style = MaterialTheme.typography.titleMedium)
-            TextButton(onClick = { showClearDialog = true }, enabled = memories.isNotEmpty()) {
-                Text("Clear all")
-            }
+            TextButton(
+                onClick = { showClearDialog = true },
+                enabled = memories.isNotEmpty()
+            ) { Text("Clear all") }
         }
 
         if (memories.isEmpty()) {
@@ -68,7 +98,10 @@ fun SmartMemoryScreen(
             LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(memories, key = { it.id }) { memory ->
                     Card(Modifier.fillMaxWidth()) {
-                        Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Row(
+                            Modifier.fillMaxWidth().padding(12.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
                             Text(memory.text, modifier = Modifier.weight(1f))
                             TextButton(onClick = {
                                 store.deleteMemory(memory.id)
@@ -85,13 +118,21 @@ fun SmartMemoryScreen(
         AlertDialog(
             onDismissRequest = { pendingMemory = null },
             title = { Text("Approve this memory?") },
-            text = { Text("JACK is baat ko is device par save karega:\n\n$textToSave") },
+            text = {
+                Text("JACK is baat ko is device par save karega:\n\n$textToSave")
+            },
             confirmButton = {
                 TextButton(onClick = {
-                    store.addMemory(textToSave)
-                    memories = store.loadMemories()
-                    draft = ""
-                    pendingMemory = null
+                    try {
+                        store.addMemory(textToSave)
+                        memories = store.loadMemories()
+                        draft = ""
+                        saveError = ""
+                        pendingMemory = null
+                    } catch (error: IllegalArgumentException) {
+                        saveError = error.message ?: "Yeh memory save nahi ki ja saki."
+                        pendingMemory = null
+                    }
                 }) { Text("Approve and save") }
             },
             dismissButton = {
