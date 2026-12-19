@@ -19,10 +19,15 @@ import kotlinx.coroutines.launch
 import java.util.UUID
 
 private enum class JackScreen {
-    CHAT, SETTINGS, HISTORY, MEMORY, VOICE, PHONE, PDF, WEBSITE, AUTOMATION
+    HOME, CHAT, SETTINGS, HISTORY, MEMORY,
+    VOICE, PHONE, PDF, WEBSITE, AUTOMATION
 }
 
+private val JackRed = Color(0xFFFF1744)
+private val JackBlack = Color(0xFF080808)
+
 class MainActivity : ComponentActivity() {
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
@@ -35,7 +40,7 @@ class MainActivity : ComponentActivity() {
             )
 
             var currentScreen by remember {
-                mutableStateOf(JackScreen.CHAT)
+                mutableStateOf(JackScreen.HOME)
             }
 
             var activeChatId by remember {
@@ -46,20 +51,57 @@ class MainActivity : ComponentActivity() {
 
             val colors = if (settings.darkTheme) {
                 darkColorScheme(
-                    primary = Color(0xFF19BFFF),
-                    background = Color(0xFF080D20),
-                    surface = Color(0xFF111A35)
+                    primary = JackRed,
+                    onPrimary = Color.White,
+                    background = JackBlack,
+                    surface = Color(0xFF171717),
+                    onBackground = Color.White,
+                    onSurface = Color.White,
+                    secondary = Color(0xFFFF526F)
                 )
             } else {
                 lightColorScheme(
-                    primary = Color(0xFF087BCE),
-                    background = Color(0xFFF4F7FC),
+                    primary = Color(0xFFD50032),
+                    background = Color(0xFFF7F7F7),
                     surface = Color.White
                 )
             }
 
             MaterialTheme(colorScheme = colors) {
+
                 when (currentScreen) {
+
+                    JackScreen.HOME -> {
+                        HomeScreen(
+                            onChat = {
+                                currentScreen = JackScreen.CHAT
+                            },
+                            onMemory = {
+                                currentScreen = JackScreen.MEMORY
+                            },
+                            onPdf = {
+                                currentScreen = JackScreen.PDF
+                            },
+                            onWebsite = {
+                                currentScreen = JackScreen.WEBSITE
+                            },
+                            onAutomation = {
+                                currentScreen = JackScreen.AUTOMATION
+                            },
+                            onPhone = {
+                                currentScreen = JackScreen.PHONE
+                            },
+                            onVoice = {
+                                currentScreen = JackScreen.VOICE
+                            },
+                            onHistory = {
+                                currentScreen = JackScreen.HISTORY
+                            },
+                            onSettings = {
+                                currentScreen = JackScreen.SETTINGS
+                            }
+                        )
+                    }
 
                     JackScreen.CHAT -> {
                         key(activeChatId) {
@@ -99,7 +141,7 @@ class MainActivity : ComponentActivity() {
                         SettingsScreen(
                             settings = settings,
                             onBack = {
-                                currentScreen = JackScreen.CHAT
+                                currentScreen = JackScreen.HOME
                             },
                             onThemeChange = {
                                 scope.launch {
@@ -148,7 +190,7 @@ class MainActivity : ComponentActivity() {
                                 currentScreen = JackScreen.CHAT
                             },
                             onBack = {
-                                currentScreen = JackScreen.CHAT
+                                currentScreen = JackScreen.HOME
                             }
                         )
                     }
@@ -157,7 +199,7 @@ class MainActivity : ComponentActivity() {
                         SmartMemoryScreen(
                             store = localStore,
                             onBack = {
-                                currentScreen = JackScreen.SETTINGS
+                                currentScreen = JackScreen.HOME
                             }
                         )
                     }
@@ -167,7 +209,7 @@ class MainActivity : ComponentActivity() {
                             settings = settings,
                             store = localStore,
                             onBack = {
-                                currentScreen = JackScreen.CHAT
+                                currentScreen = JackScreen.HOME
                             }
                         )
                     }
@@ -175,7 +217,7 @@ class MainActivity : ComponentActivity() {
                     JackScreen.PHONE -> {
                         PhoneControlsScreen(
                             onBack = {
-                                currentScreen = JackScreen.SETTINGS
+                                currentScreen = JackScreen.HOME
                             }
                         )
                     }
@@ -184,7 +226,7 @@ class MainActivity : ComponentActivity() {
                         PdfReaderScreen(
                             settings = settings,
                             onBack = {
-                                currentScreen = JackScreen.SETTINGS
+                                currentScreen = JackScreen.HOME
                             }
                         )
                     }
@@ -193,7 +235,7 @@ class MainActivity : ComponentActivity() {
                         WebsiteForgeScreen(
                             settings = settings,
                             onBack = {
-                                currentScreen = JackScreen.SETTINGS
+                                currentScreen = JackScreen.HOME
                             }
                         )
                     }
@@ -202,7 +244,7 @@ class MainActivity : ComponentActivity() {
                         AutomationScreen(
                             settings = settings,
                             onBack = {
-                                currentScreen = JackScreen.SETTINGS
+                                currentScreen = JackScreen.HOME
                             }
                         )
                     }
